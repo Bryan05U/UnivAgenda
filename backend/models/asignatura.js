@@ -19,35 +19,33 @@ const asignaturaSchema = new mongoose.Schema(
       unique: true,
     },
 
-    professor: {
+    teacher: {
       type: String,
+      required: [true, 'El docente es obligatorio'],
       trim: true,
       maxlength: 100,
-      default: '',
     },
 
-    semester: {
+    day: {
       type: String,
+      required: [true, 'El día de la asignatura es obligatorio'],
       trim: true,
-      maxlength: 30,
-      default: '',
     },
 
-    description: {
+    time: {
       type: String,
-      trim: true,
-      maxlength: 500,
-      default: '',
-    },
-
-    color: {
-      type: String,
-      trim: true,
+      required: [true, 'La hora de inicio es obligatoria'],
       match: [
-        /^#[0-9A-Fa-f]{6}$/,
-        'El color debe tener formato hexadecimal',
+        /^([01]\d|2[0-3]):[0-5]\d$/,
+        'La hora debe tener formato HH:mm',
       ],
-      default: '#64748B',
+    },
+
+    room: {
+      type: String,
+      required: [true, 'La sala es obligatoria'],
+      trim: true,
+      maxlength: 50,
     },
   },
   {

@@ -7,10 +7,10 @@ const router = express.Router();
 const camposPermitidos = [
   'name',
   'code',
-  'professor',
-  'semester',
-  'description',
-  'color',
+  'teacher',
+  'day',
+  'time',
+  'room',
 ];
 
 const validarCampos = (body) => {
@@ -78,7 +78,9 @@ router.post('/', async (req, res) => {
     const errorCampos = validarCampos(req.body);
 
     if (errorCampos) {
-      return res.status(400).json({ message: errorCampos });
+      return res.status(400).json({
+        message: errorCampos,
+      });
     }
 
     const asignatura = new Asignatura(req.body);
@@ -89,7 +91,10 @@ router.post('/', async (req, res) => {
       asignatura: nuevaAsignatura,
     });
   } catch (error) {
-    if (error.name === 'ValidationError' || error.name === 'CastError') {
+    if (
+      error.name === 'ValidationError' ||
+      error.name === 'CastError'
+    ) {
       return res.status(400).json({
         message: 'Los datos de la asignatura no son válidos',
         errors: error.errors
@@ -122,7 +127,9 @@ router.put('/:id', async (req, res) => {
     const errorCampos = validarCampos(req.body);
 
     if (errorCampos) {
-      return res.status(400).json({ message: errorCampos });
+      return res.status(400).json({
+        message: errorCampos,
+      });
     }
 
     const asignatura = await Asignatura.findById(req.params.id);
@@ -142,9 +149,15 @@ router.put('/:id', async (req, res) => {
       asignatura: actualizada,
     });
   } catch (error) {
-    if (error.name === 'ValidationError' || error.name === 'CastError') {
+    if (
+      error.name === 'ValidationError' ||
+      error.name === 'CastError'
+    ) {
       return res.status(400).json({
         message: 'Los datos enviados no son válidos',
+        errors: error.errors
+          ? Object.values(error.errors).map((item) => item.message)
+          : [error.message],
       });
     }
 
