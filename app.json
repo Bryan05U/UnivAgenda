@@ -30,7 +30,8 @@
           "image": "./assets/branding/logo-splash.png",
           "imageWidth": 200
         }
-      ]
+      ],
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
