@@ -179,19 +179,21 @@ export default function TasksScreen() {
 
   async function selectImage() {
     try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // En iOS se solicita permiso para acceder a la fototeca.
+      if (Platform.OS === 'ios') {
+        const permission =
+          await ImagePicker.requestMediaLibraryPermissionsAsync();
 
-      if (!permission.granted) {
-        Alert.alert(
-          'Permiso necesario',
-          permission.canAskAgain
-            ? 'Necesitamos permiso para acceder a tus fotografías y adjuntarlas a una tarea.'
-            : 'El acceso a las fotografías está bloqueado. Puedes habilitarlo desde los ajustes de tu dispositivo.',
-        );
-        return;
+        if (!permission.granted) {
+          Alert.alert(
+            'Permiso denegado',
+            'Para seleccionar una fotografía, debes permitir el acceso a tus imágenes desde los ajustes del dispositivo.',
+          );
+          return;
+        }
       }
 
+      // En Android se abre directamente el selector del sistema.
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
@@ -205,7 +207,7 @@ export default function TasksScreen() {
     } catch {
       Alert.alert(
         'No se pudo abrir la galería',
-        'Inténtalo nuevamente.',
+        'Ocurrió un problema al abrir el selector de fotografías. Inténtalo nuevamente.',
       );
     }
   }
