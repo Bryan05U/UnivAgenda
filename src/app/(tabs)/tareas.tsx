@@ -43,6 +43,10 @@ type Task = {
 
 type Filter = 'Todas' | 'Pendientes' | 'Completadas';
 
+type TaskField = 'title' | 'subject' | 'date' | 'time';
+
+type TaskErrors = Partial<Record<TaskField, string>>;
+
 const initialTasks: Task[] = [
   {
     id: '1',
@@ -157,9 +161,25 @@ export default function TasksScreen() {
   const [newTime, setNewTime] = useState('');
   const [newImageUri, setNewImageUri] = useState<string | null>(null);
 
+  const [fieldErrors, setFieldErrors] = useState<TaskErrors>({});
+
+  function clearTaskError(field: TaskField) {
+    setFieldErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+
+      const updated = { ...current };
+      delete updated[field];
+
+      return updated;
+    });
+  }
+
   async function selectImage() {
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
         Alert.alert(
@@ -306,6 +326,7 @@ export default function TasksScreen() {
     setNewDate('');
     setNewTime('');
     setNewImageUri(null);
+    setFieldErrors({});
     setModalVisible(true);
   }
 
@@ -321,6 +342,7 @@ export default function TasksScreen() {
     setNewDate(task.dueDate);
     setNewTime(task.dueTime);
     setNewImageUri(task.imageUrl || null);
+    setFieldErrors({});
     setModalVisible(true);
   }
 
@@ -329,32 +351,37 @@ export default function TasksScreen() {
       return;
     }
 
-    if (
-      !newTitle.trim() ||
-      !newSubject.trim() ||
-      !newDate.trim() ||
-      !newTime.trim()
-    ) {
-      Alert.alert(
-        'Campos incompletos',
-        'Completa el título, asignatura, fecha y hora.',
-      );
-      return;
+    const errors: TaskErrors = {};
+
+    if (!newTitle.trim()) {
+      errors.title = 'El título es obligatorio.';
+    } else if (newTitle.trim().length < 3) {
+      errors.title = 'El título debe tener al menos 3 caracteres.';
     }
 
-    if (newTitle.trim().length < 3) {
-      Alert.alert(
-        'Título no válido',
-        'El título debe tener al menos 3 caracteres.',
-      );
-      return;
+    if (!newSubject.trim()) {
+      errors.subject = 'La asignatura es obligatoria.';
     }
 
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
-      Alert.alert(
-        'Hora no válida',
-        'Ingresa una hora entre 00:00 y 23:59, usando el formato HH:MM.',
-      );
+    if (!newDate.trim()) {
+      errors.date = 'La fecha de entrega es obligatoria.';
+    } else {
+      try {
+        convertirFechaAPI(newDate.trim());
+      } catch {
+        errors.date = 'Ingresa una fecha válida en formato DD/MM/AAAA.';
+      }
+    }
+
+    if (!newTime.trim()) {
+      errors.time = 'La hora es obligatoria.';
+    } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
+      errors.time = 'Ingresa una hora válida entre 00:00 y 23:59.';
+    }
+
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
@@ -366,10 +393,11 @@ export default function TasksScreen() {
       let imageUrl: string | null = null;
 
       if (newImageUri) {
-        imageUrl = newImageUri.startsWith('https://') ||
+        imageUrl =
+          newImageUri.startsWith('https://') ||
           newImageUri.startsWith('http://')
-          ? newImageUri
-          : await subirImagenTarea(newImageUri);
+            ? newImageUri
+            : await subirImagenTarea(newImageUri);
       }
 
       const datos = {
@@ -383,10 +411,14 @@ export default function TasksScreen() {
       };
 
       if (editingTaskId) {
-        const tareaActual = tasks.find((task) => task.id === editingTaskId);
+        const tareaActual = tasks.find(
+          (task) => task.id === editingTaskId,
+        );
 
         if (!tareaActual) {
-          throw new Error('No se encontró la tarea que deseas editar.');
+          throw new Error(
+            'No se encontró la tarea que deseas editar.',
+          );
         }
 
         const tareaActualizada = await actualizarTarea(editingTaskId, {
@@ -396,7 +428,9 @@ export default function TasksScreen() {
 
         setTasks((current) =>
           current.map((task) =>
-            task.id === editingTaskId ? adaptarTarea(tareaActualizada) : task,
+            task.id === editingTaskId
+              ? adaptarTarea(tareaActualizada)
+              : task,
           ),
         );
 
@@ -422,6 +456,7 @@ export default function TasksScreen() {
       setSearch('');
       setModalVisible(false);
       setEditingTaskId(null);
+      setFieldErrors({});
     } catch (error) {
       Alert.alert(
         'No se pudo guardar',
@@ -552,7 +587,9 @@ export default function TasksScreen() {
                   <Text style={styles.taskSubject}>{item.subject}</Text>
 
                   {item.details ? (
-                    <Text style={styles.taskDetails}>{item.details}</Text>
+                    <Text style={styles.taskDetails}>
+                      {item.details}
+                    </Text>
                   ) : null}
 
                   {item.imageUrl ? (
@@ -625,7 +662,10 @@ export default function TasksScreen() {
           <View style={styles.empty}>
             {loading ? (
               <>
-                <ActivityIndicator size="large" color={colors.primary} />
+                <ActivityIndicator
+                  size="large"
+                  color={colors.primary}
+                />
                 <Text style={styles.emptyText}>
                   Cargando tareas...
                 </Text>
@@ -672,7 +712,9 @@ export default function TasksScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => {
-          if (!saving) setModalVisible(false);
+          if (!saving) {
+            setModalVisible(false);
+          }
         }}
       >
         <KeyboardAvoidingView
@@ -687,6 +729,7 @@ export default function TasksScreen() {
               <Text style={styles.modalTitle}>
                 {editingTaskId ? 'Editar tarea' : 'Nueva tarea'}
               </Text>
+
               <Text style={styles.modalSubtitle}>
                 {editingTaskId
                   ? 'Modifica los datos de tu actividad.'
@@ -695,25 +738,47 @@ export default function TasksScreen() {
 
               <Text style={styles.inputLabel}>Título</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  fieldErrors.title && styles.inputError,
+                ]}
                 placeholder="Ej. Entregar informe"
                 placeholderTextColor={colors.textSecondary}
                 value={newTitle}
-                onChangeText={setNewTitle}
+                onChangeText={(value) => {
+                  setNewTitle(value);
+                  clearTaskError('title');
+                }}
                 editable={!saving}
                 maxLength={100}
               />
+              {fieldErrors.title ? (
+                <Text style={styles.inputErrorText}>
+                  {fieldErrors.title}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Asignatura</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  fieldErrors.subject && styles.inputError,
+                ]}
                 placeholder="Ej. Biología"
                 placeholderTextColor={colors.textSecondary}
                 value={newSubject}
-                onChangeText={setNewSubject}
+                onChangeText={(value) => {
+                  setNewSubject(value);
+                  clearTaskError('subject');
+                }}
                 editable={!saving}
                 maxLength={80}
               />
+              {fieldErrors.subject ? (
+                <Text style={styles.inputErrorText}>
+                  {fieldErrors.subject}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Detalles</Text>
               <TextInput
@@ -727,7 +792,9 @@ export default function TasksScreen() {
                 maxLength={1000}
               />
 
-              <Text style={styles.inputLabel}>Fotografía (opcional)</Text>
+              <Text style={styles.inputLabel}>
+                Fotografía (opcional)
+              </Text>
               <Pressable
                 style={({ pressed }) => [
                   styles.imagePickerButton,
@@ -738,7 +805,9 @@ export default function TasksScreen() {
                 disabled={saving}
               >
                 <Text style={styles.imagePickerButtonText}>
-                  {newImageUri ? 'Cambiar fotografía' : 'Seleccionar fotografía'}
+                  {newImageUri
+                    ? 'Cambiar fotografía'
+                    : 'Seleccionar fotografía'}
                 </Text>
               </Pressable>
 
@@ -754,32 +823,56 @@ export default function TasksScreen() {
                     onPress={() => setNewImageUri(null)}
                     disabled={saving}
                   >
-                    <Text style={styles.removeImageText}>Quitar fotografía</Text>
+                    <Text style={styles.removeImageText}>
+                      Quitar fotografía
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}
 
               <Text style={styles.inputLabel}>Fecha de entrega</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  fieldErrors.date && styles.inputError,
+                ]}
                 placeholder="DD/MM/AAAA"
                 placeholderTextColor={colors.textSecondary}
                 value={newDate}
-                onChangeText={setNewDate}
+                onChangeText={(value) => {
+                  setNewDate(value);
+                  clearTaskError('date');
+                }}
                 editable={!saving}
                 maxLength={10}
               />
+              {fieldErrors.date ? (
+                <Text style={styles.inputErrorText}>
+                  {fieldErrors.date}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Hora</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  fieldErrors.time && styles.inputError,
+                ]}
                 placeholder="HH:MM"
                 placeholderTextColor={colors.textSecondary}
                 value={newTime}
-                onChangeText={setNewTime}
+                onChangeText={(value) => {
+                  setNewTime(value);
+                  clearTaskError('time');
+                }}
                 editable={!saving}
                 maxLength={5}
               />
+              {fieldErrors.time ? (
+                <Text style={styles.inputErrorText}>
+                  {fieldErrors.time}
+                </Text>
+              ) : null}
 
               <Pressable
                 style={({ pressed }) => [
@@ -794,7 +887,9 @@ export default function TasksScreen() {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.saveButtonText}>
-                    {editingTaskId ? 'Guardar cambios' : 'Guardar tarea'}
+                    {editingTaskId
+                      ? 'Guardar cambios'
+                      : 'Guardar tarea'}
                   </Text>
                 )}
               </Pressable>
@@ -1128,6 +1223,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
     backgroundColor: colors.background,
+  },
+  inputError: {
+    borderColor: colors.overdueText,
+  },
+  inputErrorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.overdueText,
+    marginTop: 5,
   },
   imagePickerButton: {
     minHeight: 48,

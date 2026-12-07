@@ -36,6 +36,12 @@ type CalendarEvents = Record<
   }[]
 >;
 
+type EventFormErrors = {
+  title?: string;
+  subject?: string;
+  time?: string;
+};
+
 const initialEvents: CalendarEvents = {
   24: [
     {
@@ -114,6 +120,8 @@ export default function CalendarScreen() {
   const [newTime, setNewTime] = useState('');
   const [newStatus, setNewStatus] =
     useState<EstadoEvento>('Pendiente');
+
+  const [formErrors, setFormErrors] = useState<EventFormErrors>({});
 
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
@@ -218,27 +226,38 @@ export default function CalendarScreen() {
     setNewSubject('');
     setNewTime('');
     setNewStatus('Pendiente');
+    setFormErrors({});
     setModalVisible(true);
   }
 
-  async function addEvent() {
-    if (
-      !newTitle.trim() ||
-      !newSubject.trim() ||
-      !newTime.trim()
-    ) {
-      Alert.alert(
-        'Campos incompletos',
-        'Completa el título, la asignatura y la hora.'
-      );
-      return;
+  function validateEventForm() {
+    const errors: EventFormErrors = {};
+
+    const title = newTitle.trim();
+    const subject = newSubject.trim();
+    const time = newTime.trim();
+
+    if (!title) {
+      errors.title = 'Este campo es obligatorio.';
     }
 
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
-      Alert.alert(
-        'Hora no válida',
-        'Ingresa una hora válida en formato HH:mm, por ejemplo 14:30.'
-      );
+    if (!subject) {
+      errors.subject = 'Este campo es obligatorio.';
+    }
+
+    if (!time) {
+      errors.time = 'Este campo es obligatorio.';
+    } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      errors.time = 'Ingresa una hora válida entre 00:00 y 23:59 (HH:MM).';
+    }
+
+    setFormErrors(errors);
+
+    return Object.keys(errors).length === 0;
+  }
+
+  async function addEvent() {
+    if (!validateEventForm()) {
       return;
     }
 
@@ -255,6 +274,7 @@ export default function CalendarScreen() {
 
       setCalendarEvents((current) => [...current, nuevoEvento]);
       setModalVisible(false);
+      setFormErrors({});
 
       Alert.alert(
         '¡Actividad agregada!',
@@ -619,34 +639,85 @@ export default function CalendarScreen() {
 
               <Text style={styles.inputLabel}>Título</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  formErrors.title && styles.inputError,
+                ]}
                 placeholder="Ej. Entregar trabajo"
                 placeholderTextColor={colors.textSecondary}
                 value={newTitle}
-                onChangeText={setNewTitle}
+                onChangeText={(value) => {
+                  setNewTitle(value);
+
+                  if (formErrors.title) {
+                    setFormErrors((current) => ({
+                      ...current,
+                      title: undefined,
+                    }));
+                  }
+                }}
                 maxLength={100}
               />
+              {formErrors.title ? (
+                <Text style={styles.inputErrorText}>
+                  {formErrors.title}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Asignatura</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  formErrors.subject && styles.inputError,
+                ]}
                 placeholder="Ej. Biología"
                 placeholderTextColor={colors.textSecondary}
                 value={newSubject}
-                onChangeText={setNewSubject}
+                onChangeText={(value) => {
+                  setNewSubject(value);
+
+                  if (formErrors.subject) {
+                    setFormErrors((current) => ({
+                      ...current,
+                      subject: undefined,
+                    }));
+                  }
+                }}
                 maxLength={100}
               />
+              {formErrors.subject ? (
+                <Text style={styles.inputErrorText}>
+                  {formErrors.subject}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Hora</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  formErrors.time && styles.inputError,
+                ]}
                 placeholder="HH:MM"
                 placeholderTextColor={colors.textSecondary}
                 value={newTime}
-                onChangeText={setNewTime}
+                onChangeText={(value) => {
+                  setNewTime(value);
+
+                  if (formErrors.time) {
+                    setFormErrors((current) => ({
+                      ...current,
+                      time: undefined,
+                    }));
+                  }
+                }}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
               />
+              {formErrors.time ? (
+                <Text style={styles.inputErrorText}>
+                  {formErrors.time}
+                </Text>
+              ) : null}
 
               <Text style={styles.inputLabel}>Estado</Text>
               <View style={styles.statusOptions}>
@@ -1040,6 +1111,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
     backgroundColor: colors.background,
+  },
+  inputError: {
+    borderColor: colors.overdueText,
+  },
+  inputErrorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.overdueText,
+    marginTop: 5,
   },
   statusOptions: {
     gap: 8,
