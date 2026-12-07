@@ -1,3 +1,5 @@
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -35,6 +37,7 @@ type Task = {
   dueDate: string;
   dueTime: string;
   completed: boolean;
+  imageUrl?: string | null;
 };
 
 type Filter = 'Todas' | 'Pendientes' | 'Completadas';
@@ -118,6 +121,7 @@ function adaptarTarea(tarea: Tarea): Task {
     dueDate: convertirFechaPantalla(tarea.dueDate),
     dueTime: tarea.dueTime,
     completed: tarea.completed,
+    imageUrl: tarea.imageUrl || null,
   };
 }
 
@@ -129,6 +133,7 @@ function prepararTareaAPI(task: Task) {
     dueDate: convertirFechaAPI(task.dueDate),
     dueTime: task.dueTime,
     completed: task.completed,
+    imageUrl: task.imageUrl || null,
   };
 }
 
@@ -149,6 +154,39 @@ export default function TasksScreen() {
   const [newDetails, setNewDetails] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [newImageUri, setNewImageUri] = useState<string | null>(null);
+
+  async function selectImage() {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permiso necesario',
+          permission.canAskAgain
+            ? 'Necesitamos permiso para acceder a tus fotografías y adjuntarlas a una tarea.'
+            : 'El acceso a las fotografías está bloqueado. Puedes habilitarlo desde los ajustes de tu dispositivo.',
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        setNewImageUri(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert(
+        'No se pudo abrir la galería',
+        'Inténtalo nuevamente.',
+      );
+    }
+  }
 
   async function loadTasks() {
     try {
@@ -266,6 +304,7 @@ export default function TasksScreen() {
     setNewDetails('');
     setNewDate('');
     setNewTime('');
+    setNewImageUri(null);
     setModalVisible(true);
   }
 
@@ -280,6 +319,7 @@ export default function TasksScreen() {
     setNewDetails(task.details);
     setNewDate(task.dueDate);
     setNewTime(task.dueTime);
+    setNewImageUri(task.imageUrl || null);
     setModalVisible(true);
   }
 
@@ -327,6 +367,7 @@ export default function TasksScreen() {
         dueDate: convertirFechaAPI(newDate.trim()),
         dueTime: newTime.trim(),
         completed: false,
+        imageUrl: newImageUri,
       };
 
       if (editingTaskId) {
@@ -502,6 +543,14 @@ export default function TasksScreen() {
                     <Text style={styles.taskDetails}>{item.details}</Text>
                   ) : null}
 
+                  {item.imageUrl ? (
+                    <Image
+                      source={{ uri: item.imageUrl }}
+                      style={styles.taskImage}
+                      contentFit="cover"
+                    />
+                  ) : null}
+
                   <Text style={styles.taskDate}>
                     {item.dueDate} · {item.dueTime}
                   </Text>
@@ -665,6 +714,38 @@ export default function TasksScreen() {
                 editable={!saving}
                 maxLength={1000}
               />
+
+              <Text style={styles.inputLabel}>Fotografía (opcional)</Text>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.imagePickerButton,
+                  pressed && styles.pressed,
+                  saving && styles.disabledButton,
+                ]}
+                onPress={selectImage}
+                disabled={saving}
+              >
+                <Text style={styles.imagePickerButtonText}>
+                  {newImageUri ? 'Cambiar fotografía' : 'Seleccionar fotografía'}
+                </Text>
+              </Pressable>
+
+              {newImageUri ? (
+                <View style={styles.imagePreviewContainer}>
+                  <Image
+                    source={{ uri: newImageUri }}
+                    style={styles.imagePreview}
+                    contentFit="cover"
+                  />
+                  <Pressable
+                    style={styles.removeImageButton}
+                    onPress={() => setNewImageUri(null)}
+                    disabled={saving}
+                  >
+                    <Text style={styles.removeImageText}>Quitar fotografía</Text>
+                  </Pressable>
+                </View>
+              ) : null}
 
               <Text style={styles.inputLabel}>Fecha de entrega</Text>
               <TextInput
@@ -876,6 +957,13 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.textSecondary,
   },
+  taskImage: {
+    width: '100%',
+    height: 150,
+    borderRadius: 10,
+    marginTop: 6,
+    backgroundColor: colors.background,
+  },
   taskDate: {
     fontFamily: 'Fredoka',
     fontSize: 14,
@@ -1028,6 +1116,40 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
     backgroundColor: colors.background,
+  },
+  imagePickerButton: {
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  imagePickerButtonText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.primary,
+  },
+  imagePreviewContainer: {
+    marginTop: 12,
+    gap: 8,
+  },
+  imagePreview: {
+    width: '100%',
+    height: 180,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+  },
+  removeImageButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+  },
+  removeImageText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 13,
+    color: colors.overdueText,
   },
   detailsInput: {
     minHeight: 90,
