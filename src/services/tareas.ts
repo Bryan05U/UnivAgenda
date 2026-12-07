@@ -47,6 +47,53 @@ async function solicitar<T>(
   return resultado as T;
 }
 
+/**
+ * Envía una fotografía del dispositivo a la API.
+ * La API la almacena en Cloudinary y devuelve una URL HTTPS permanente.
+ */
+export const subirImagenTarea = async (uri: string): Promise<string> => {
+  const nombreArchivo = uri.split('/').pop() || 'fotografia.jpg';
+  const extension = nombreArchivo.split('.').pop()?.toLowerCase() || 'jpg';
+  const tipoMime =
+    extension === 'png'
+      ? 'image/png'
+      : extension === 'webp'
+        ? 'image/webp'
+        : extension === 'heic'
+          ? 'image/heic'
+          : 'image/jpeg';
+
+  const formulario = new FormData();
+
+  formulario.append(
+    'imagen',
+    {
+      uri,
+      name: nombreArchivo.includes('.') ? nombreArchivo : 'fotografia.jpg',
+      type: tipoMime,
+    } as any
+  );
+
+  const respuesta = await fetch(`${obtenerURL()}/api/tareas/imagen`, {
+    method: 'POST',
+    body: formulario,
+  });
+
+  const resultado = await respuesta.json();
+
+  if (!respuesta.ok) {
+    throw new Error(
+      resultado.message || 'No se pudo subir la fotografía'
+    );
+  }
+
+  if (!resultado.imageUrl) {
+    throw new Error('Cloudinary no devolvió la dirección de la fotografía');
+  }
+
+  return resultado.imageUrl as string;
+};
+
 export const obtenerTareas = async (): Promise<Tarea[]> => {
   return solicitar<Tarea[]>('/api/tareas');
 };

@@ -23,6 +23,7 @@ import {
   crearTarea,
   eliminarTarea,
   obtenerTareas,
+  subirImagenTarea,
   type Tarea,
 } from '@/services/tareas';
 import { loadData, StorageKeys } from '@/storage/appStorage';
@@ -360,6 +361,17 @@ export default function TasksScreen() {
     try {
       setSaving(true);
 
+      // Si la imagen aún está en el dispositivo, primero la subimos
+      // a Cloudinary. Si ya es una URL HTTPS, la reutilizamos.
+      let imageUrl: string | null = null;
+
+      if (newImageUri) {
+        imageUrl = newImageUri.startsWith('https://') ||
+          newImageUri.startsWith('http://')
+          ? newImageUri
+          : await subirImagenTarea(newImageUri);
+      }
+
       const datos = {
         title: newTitle.trim(),
         subject: newSubject.trim(),
@@ -367,7 +379,7 @@ export default function TasksScreen() {
         dueDate: convertirFechaAPI(newDate.trim()),
         dueTime: newTime.trim(),
         completed: false,
-        imageUrl: newImageUri,
+        imageUrl,
       };
 
       if (editingTaskId) {

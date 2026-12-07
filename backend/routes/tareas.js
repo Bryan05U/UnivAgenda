@@ -1,5 +1,8 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import { Readable } from 'node:stream';
+import cloudinary from '../config/cloudinary.js';
+import upload from '../middleware/upload.js';
 import Tarea from '../models/tarea.js';
 
 const router = express.Router();
@@ -14,13 +17,8 @@ const camposPermitidos = [
   'imageUrl',
 ];
 
-// Comprueba que el cuerpo sea un objeto y contenga solo campos permitidos.
 const validarCampos = (body) => {
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    Array.isArray(body)
-  ) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return 'El cuerpo de la solicitud debe ser un objeto válido';
   }
 
@@ -41,7 +39,28 @@ const validarCampos = (body) => {
   return null;
 };
 
-// GET: consultar todas las tareas
+// Sube una imagen a Cloudinary.
+const subirImagenCloudinary = (archivo) => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'univagenda/tareas',
+        resource_type: 'image',
+      },
+      (error, resultado) => {
+        if (error) {
+          return reject(error);
+        }
+
+        resolve(resultado);
+      }
+    );
+
+    Readable.from(archivo.buffer).pipe(stream);
+  });
+};
+
+// GET: consultar todas las tareas.
 router.get('/', async (req, res) => {
   try {
     const { completed, subject } = req.query;
@@ -65,13 +84,15 @@ router.get('/', async (req, res) => {
 
     res.json(tareas);
   } catch (error) {
+    console.error('Error al consultar tareas:', error.message);
+
     res.status(500).json({
       message: 'Error al consultar las tareas',
     });
   }
 });
 
-// GET: consultar una tarea por ID
+// GET: consultar una tarea por ID.
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -90,13 +111,48 @@ router.get('/:id', async (req, res) => {
 
     res.json(tarea);
   } catch (error) {
+    console.error('Error al consultar tarea:', error.message);
+
     res.status(500).json({
       message: 'Error al consultar la tarea',
     });
   }
 });
 
-// POST: registrar una tarea
+// POST: subir fotografía a Cloudinary.
+router.post('/imagen', (req, res) => {
+  upload.single('imagen')(req, res, async (error) => {
+    if (error) {
+      return res.status(400).json({
+        message: error.message || 'No se pudo recibir la imagen',
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: 'Debes seleccionar una imagen',
+      });
+    }
+
+    try {
+      const resultado = await subirImagenCloudinary(req.file);
+
+      res.status(201).json({
+        message: 'Imagen subida correctamente',
+        imageUrl: resultado.secure_url,
+        publicId: resultado.public_id,
+      });
+    } catch (errorSubida) {
+      console.error('Error al subir imagen:', errorSubida.message);
+
+      res.status(500).json({
+        message: 'No se pudo subir la imagen a Cloudinary',
+      });
+    }
+  });
+});
+
+// POST: registrar una tarea.
 router.post('/', async (req, res) => {
   try {
     const errorCampos = validarCampos(req.body);
@@ -127,13 +183,15 @@ router.post('/', async (req, res) => {
       });
     }
 
+    console.error('Error al registrar tarea:', error.message);
+
     res.status(500).json({
       message: 'Error al registrar la tarea',
     });
   }
 });
 
-// PUT: actualizar una tarea
+// PUT: actualizar una tarea.
 router.put('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -179,13 +237,15 @@ router.put('/:id', async (req, res) => {
       });
     }
 
+    console.error('Error al actualizar tarea:', error.message);
+
     res.status(500).json({
       message: 'Error al actualizar la tarea',
     });
   }
 });
 
-// DELETE: eliminar una tarea
+// DELETE: eliminar una tarea.
 router.delete('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -206,6 +266,8 @@ router.delete('/:id', async (req, res) => {
       message: 'Tarea eliminada correctamente',
     });
   } catch (error) {
+    console.error('Error al eliminar tarea:', error.message);
+
     res.status(500).json({
       message: 'Error al eliminar la tarea',
     });
