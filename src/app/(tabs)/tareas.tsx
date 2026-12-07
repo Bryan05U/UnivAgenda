@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -209,7 +210,7 @@ export default function TasksScreen() {
     }
   }
 
-  async function loadTasks() {
+  const loadTasks = useCallback(async () => {
     try {
       setLoading(true);
       setLoadError('');
@@ -232,6 +233,8 @@ export default function TasksScreen() {
 
       setTasks(tareasAPI.map(adaptarTarea));
     } catch (error) {
+      setTasks([]);
+
       setLoadError(
         error instanceof Error
           ? error.message
@@ -240,11 +243,13 @@ export default function TasksScreen() {
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadTasks();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadTasks();
+    }, [loadTasks]),
+  );
 
   async function toggleTask(id: string) {
     const tarea = tasks.find((item) => item.id === id);
@@ -504,12 +509,16 @@ export default function TasksScreen() {
 
             <View style={styles.summary}>
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryNumber}>{pendingCount}</Text>
+                <Text style={styles.summaryNumber}>
+                  {loading || !!loadError ? '—' : pendingCount}
+                </Text>
                 <Text style={styles.summaryLabel}>Pendientes</Text>
               </View>
 
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryNumber}>{completedCount}</Text>
+                <Text style={styles.summaryNumber}>
+                  {loading || !!loadError ? '—' : completedCount}
+                </Text>
                 <Text style={styles.summaryLabel}>Completadas</Text>
               </View>
             </View>
@@ -696,7 +705,8 @@ export default function TasksScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.addButton,
-              pressed && styles.pressed,
+              (loading || !!loadError) && styles.disabledButton,
+              pressed && !loading && !loadError && styles.pressed,
             ]}
             onPress={openModal}
             disabled={loading || !!loadError}

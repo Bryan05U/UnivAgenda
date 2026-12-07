@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -149,6 +150,10 @@ export default function HomeScreen() {
       setSubjects(storedSubjects);
       setEvents(storedEvents);
     } catch (err) {
+      setTasks([]);
+      setSubjects([]);
+      setEvents([]);
+
       setError(
         err instanceof Error
           ? err.message
@@ -241,7 +246,7 @@ export default function HomeScreen() {
           <View style={styles.summaryNumbers}>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryNumber}>
-                {loading ? '—' : pendingTasks}
+                {loading || error ? '—' : pendingTasks}
               </Text>
               <Text style={styles.summaryLabel}>
                 Tareas pendientes
@@ -252,7 +257,7 @@ export default function HomeScreen() {
 
             <View style={styles.summaryItem}>
               <Text style={styles.summaryNumber}>
-                {loading ? '—' : upcomingEvaluations}
+                {loading || error ? '—' : upcomingEvaluations}
               </Text>
               <Text style={styles.summaryLabel}>
                 Evaluaciones próximas
@@ -263,13 +268,29 @@ export default function HomeScreen() {
 
             <View style={styles.summaryItem}>
               <Text style={styles.summaryNumber}>
-                {loading ? '—' : subjects.length}
+                {loading || error ? '—' : subjects.length}
               </Text>
               <Text style={styles.summaryLabel}>
                 Asignaturas
               </Text>
             </View>
           </View>
+
+          {!loading && !error && (
+            <>
+              {tasks.length === 0 && (
+                <Text style={styles.summaryEmptyText}>
+                  Todavía no tienes tareas registradas.
+                </Text>
+              )}
+
+              {subjects.length === 0 && (
+                <Text style={styles.summaryEmptyText}>
+                  Todavía no tienes asignaturas registradas.
+                </Text>
+              )}
+            </>
+          )}
         </View>
 
         {/* Accesos directos */}
@@ -302,6 +323,10 @@ export default function HomeScreen() {
           <View style={styles.eventsList}>
             {loading ? (
               <View style={styles.emptyCard}>
+                <ActivityIndicator
+                  size="large"
+                  color={colors.primary}
+                />
                 <Text style={styles.emptyText}>
                   Cargando información...
                 </Text>
@@ -313,8 +338,12 @@ export default function HomeScreen() {
                 </Text>
 
                 <Pressable
-                  style={styles.retryButton}
+                  style={({ pressed }) => [
+                    styles.retryButton,
+                    pressed && styles.pressed,
+                  ]}
                   onPress={loadHomeData}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.retryText}>
                     Reintentar
@@ -430,6 +459,13 @@ const styles = StyleSheet.create({
     opacity: 0.45,
     marginHorizontal: 8,
   },
+  summaryEmptyText: {
+    fontFamily: 'Fredoka',
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#FFFFFF',
+    opacity: 0.9,
+  },
   section: {
     gap: 14,
   },
@@ -510,6 +546,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 18,
     gap: 12,
+    alignItems: 'flex-start',
   },
   emptyText: {
     fontFamily: 'Fredoka',

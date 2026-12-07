@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -160,7 +161,7 @@ export default function CalendarScreen() {
 
   const totalEvents = calendarEvents.length;
 
-  async function loadEvents() {
+  const loadEvents = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -196,6 +197,7 @@ export default function CalendarScreen() {
 
       setCalendarEvents(eventos);
     } catch (err) {
+      setCalendarEvents([]);
       setError(
         err instanceof Error
           ? err.message
@@ -204,11 +206,13 @@ export default function CalendarScreen() {
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadEvents();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadEvents();
+    }, [loadEvents])
+  );
 
   function changeMonth(direction: number) {
     const newMonth = new Date(year, month + direction, 1);
@@ -399,7 +403,11 @@ export default function CalendarScreen() {
             <View style={styles.monthInfo}>
               <Text style={styles.monthTitle}>{monthName}</Text>
               <Text style={styles.monthSubtitle}>
-                {totalEvents} actividades registradas
+                {loading || !!error
+                  ? '— actividades registradas'
+                  : `${totalEvents} ${
+                      totalEvents === 1 ? 'actividad registrada' : 'actividades registradas'
+                    }`}
               </Text>
             </View>
 

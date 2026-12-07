@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -76,7 +77,7 @@ export default function AsignaturasScreen() {
 
   const [formErrors, setFormErrors] = useState<FormErrors>({});
 
-  async function loadSubjects() {
+  const loadSubjects = useCallback(async () => {
     try {
       setError('');
       setLoading(true);
@@ -90,15 +91,18 @@ export default function AsignaturasScreen() {
           ? err.message
           : 'No se pudieron cargar las asignaturas.';
 
+      setSubjects([]);
       setError(message);
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadSubjects();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSubjects();
+    }, [loadSubjects])
+  );
 
   const filteredSubjects = subjects.filter((subject) => {
     const term = search.toLowerCase();
@@ -378,8 +382,11 @@ export default function AsignaturasScreen() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Mis asignaturas</Text>
           <Text style={styles.countText}>
-            {subjects.length}{' '}
-            {subjects.length === 1 ? 'asignatura' : 'asignaturas'}
+            {loading || !!error
+              ? '— asignaturas'
+              : `${subjects.length} ${
+                  subjects.length === 1 ? 'asignatura' : 'asignaturas'
+                }`}
           </Text>
         </View>
 
