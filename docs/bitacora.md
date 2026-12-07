@@ -1,4 +1,4 @@
-# Bitácora de uso de Inteligencia Artificial – UnivAgenda
+# Bitácora de Integración y Datos – UnivAgenda
 
 ## 1. Información del proyecto
 
@@ -13,13 +13,179 @@
 - **Fecha de registro inicial:** 22 de noviembre de 2026.
 - **Actualización:** 7 de diciembre de 2026.
 
-## 2. Objetivo de utilizar IA
+## 2. Enlaces del proyecto
+
+- **Repositorio de la aplicación móvil:** https://github.com/Bryan05U/UnivAgenda
+- **Código fuente del backend:** https://github.com/Bryan05U/UnivAgenda/tree/main/backend
+- **API desplegada en Render:** https://univagenda-backend.onrender.com/
+
+## 3. Arquitectura de integración
+
+UnivAgenda utiliza una arquitectura cliente-servidor. La aplicación móvil realiza solicitudes HTTP a una API REST desarrollada con Node.js y Express. El backend procesa las solicitudes, aplica las validaciones correspondientes mediante Mongoose y almacena la información en MongoDB Atlas.
+
+Se eligió MongoDB Atlas con una API propia porque permite centralizar las operaciones y validaciones en el backend, evitando conectar directamente la aplicación móvil con la base de datos.
+
+### 3.1. Recorrido de los datos
+
+```text
+[Aplicación móvil UnivAgenda]
+          |
+          v
+[Servicios HTTP de la aplicación]
+          |
+          v
+[API REST - Node.js y Express]
+          |
+          v
+[Modelos y validaciones - Mongoose]
+          |
+          v
+[MongoDB Atlas]
+```
+
+### 3.2. Recorrido de las imágenes
+
+```text
+[Aplicación móvil]
+          |
+          v
+[Expo Image Picker]
+          |
+          v
+[Backend - Multer]
+          |
+          v
+[Cloudinary]
+          |
+          v
+[URL de imagen guardada en el documento de tarea en MongoDB]
+```
+
+## 4. Modelo de datos
+
+La base de datos UnivAgenda utiliza MongoDB Atlas y cuenta con tres colecciones principales: asignaturas, tareas y eventos.
+
+### 4.1. Colección: asignaturas
+
+Ejemplo representativo de un documento:
+
+```json
+{
+  "_id": "ID_GENERADO_POR_MONGODB",
+  "name": "Biología",
+  "code": "BIO101",
+  "teacher": "Nombre del docente",
+  "day": "Lunes",
+  "time": "10:00",
+  "room": "Sala 12"
+}
+```
+
+### 4.2. Colección: tareas
+
+Ejemplo representativo de un documento:
+
+```json
+{
+  "_id": "ID_GENERADO_POR_MONGODB",
+  "title": "Informe de Biología",
+  "subject": "Biología",
+  "details": "Preparar el informe de la unidad",
+  "dueDate": "2026-12-10T00:00:00.000Z",
+  "dueTime": "10:00",
+  "completed": false,
+  "imageUrl": "https://res.cloudinary.com/..."
+}
+```
+
+### 4.3. Colección: eventos
+
+Ejemplo representativo de un documento:
+
+```json
+{
+  "_id": "ID_GENERADO_POR_MONGODB",
+  "title": "Evaluación de Biología",
+  "subject": "Biología",
+  "date": "2026-12-12T00:00:00.000Z",
+  "time": "10:00",
+  "status": "Pendiente"
+}
+```
+
+### 4.4. Organización de la información
+
+Los registros se almacenan como documentos independientes en sus respectivas colecciones.
+
+No se utilizan documentos embebidos ni referencias mediante ObjectId para relacionar las asignaturas con las tareas o eventos. El campo `subject` almacena el nombre de la asignatura como texto.
+
+Las imágenes de las tareas no se almacenan directamente en MongoDB. Se suben a Cloudinary y en el documento se conserva su URL mediante el campo `imageUrl`.
+
+MongoDB genera automáticamente el identificador `_id` de cada documento.
+
+## 5. Seguridad y validaciones
+
+La aplicación y el backend utilizan variables de entorno para evitar escribir direcciones y credenciales sensibles directamente en el código.
+
+### 5.1. Variables de entorno
+
+**Aplicación móvil:**
+
+- `EXPO_PUBLIC_API_URL`
+
+**Backend:**
+
+- `PORT`
+- `MONGODB_URI`
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+
+Los archivos `.env` están excluidos del repositorio mediante `.gitignore`. Se dispone de un archivo `.env.example` con los nombres de las variables necesarias, sin incluir credenciales reales.
+
+Las variables del backend se configuran en Render.
+
+### 5.2. Validaciones
+
+Se utilizan esquemas Mongoose para validar los documentos antes de almacenarlos.
+
+Entre las validaciones implementadas se encuentran:
+
+- Campos obligatorios.
+- Restricciones de longitud de texto.
+- Validación de formatos de hora.
+- Validación de estados permitidos para los eventos.
+- Restricción de códigos de asignatura duplicados.
+- Validación de identificadores al consultar o modificar registros.
+
+Además, el backend contempla el manejo de errores de validación y solicitudes incorrectas.
+
+## 6. Funcionalidad nativa: selección de imágenes
+
+Se integró Expo Image Picker para permitir que el usuario seleccione imágenes desde su dispositivo y las incorpore a las tareas de UnivAgenda.
+
+### 6.1. Caso de uso
+
+Al crear o editar una tarea, el usuario puede seleccionar una imagen para acompañar la información de la actividad.
+
+La imagen seleccionada se envía al backend mediante Multer y posteriormente se almacena en Cloudinary. La URL resultante se guarda en MongoDB Atlas.
+
+### 6.2. Permisos
+
+La aplicación utiliza el selector de imágenes del sistema operativo.
+
+- **Android:** se abre el selector del sistema, sin solicitar acceso general a toda la galería.
+- **iOS:** se solicita el permiso correspondiente mediante Expo Image Picker. Si el usuario lo rechaza, la aplicación informa que no puede acceder a las imágenes.
+
+La integración permite seleccionar imágenes sin almacenar los archivos directamente en la base de datos.
+
+## 7. Objetivo de utilizar IA
 
 Se utilizó ChatGPT como herramienta de apoyo durante el desarrollo de UnivAgenda para resolver dudas técnicas, proponer soluciones, corregir errores y mejorar la experiencia de usuario.
 
 La IA se utilizó como asistente y no como sustituto del criterio del desarrollador. Las propuestas fueron revisadas e implementadas progresivamente, comprobando su funcionamiento en Expo Go y en el backend.
 
-## 3. Actividades en las que se utilizó IA
+## 8. Actividades en las que se utilizó IA
 
 | Actividad | Apoyo recibido |
 |---|---|
@@ -43,7 +209,7 @@ La IA se utilizó como asistente y no como sustituto del criterio del desarrolla
 | Despliegue | Orientación para publicar el backend en Render y conectarlo con MongoDB Atlas. |
 | Corrección técnica | Diagnóstico de errores de TypeScript, JavaScript y configuración del proyecto. |
 
-## 4. Ejemplos de instrucciones utilizadas
+## 9. Ejemplos de instrucciones utilizadas
 
 Los siguientes ejemplos resumen las solicitudes realizadas durante el desarrollo:
 
@@ -66,7 +232,7 @@ Los siguientes ejemplos resumen las solicitudes realizadas durante el desarrollo
 - "Revisa la configuración de las variables de entorno para proteger las credenciales."
 - "Ayúdame a desplegar el backend en Render y conectarlo con la aplicación móvil."
 
-## 5. Resultados aceptados
+## 10. Resultados aceptados
 
 Se aceptaron e implementaron propuestas que ayudaron a:
 
@@ -86,7 +252,7 @@ Se aceptaron e implementaron propuestas que ayudaron a:
 - Desplegar el backend en Render.
 - Conectar la aplicación móvil con el backend desplegado mediante HTTPS.
 
-## 6. Resultados rechazados o modificados
+## 11. Resultados rechazados o modificados
 
 Las propuestas de IA no se incorporaron automáticamente. Algunas fueron modificadas según las necesidades del proyecto:
 
@@ -99,7 +265,7 @@ Las propuestas de IA no se incorporaron automáticamente. Algunas fueron modific
 - Se mantuvo Login y Registro como pantallas demostrativas, ya que la rúbrica no exige implementar autenticación de usuarios.
 - Se decidió conservar el control del desarrollo mediante pruebas y validaciones progresivas.
 
-## 7. Validación y pruebas
+## 12. Validación y pruebas
 
 Las soluciones implementadas fueron comprobadas durante el desarrollo.
 
@@ -137,7 +303,7 @@ Posteriormente, se actualizó la variable `EXPO_PUBLIC_API_URL` para utilizar la
 
 La aplicación pudo consultar y crear registros correctamente utilizando el servicio desplegado.
 
-## 8. Uso responsable de IA
+## 13. Uso responsable de IA
 
 Durante el proyecto se consideraron los siguientes criterios:
 
@@ -150,22 +316,73 @@ Durante el proyecto se consideraron los siguientes criterios:
 7. Verificar las configuraciones de seguridad y evitar compartir credenciales en las conversaciones.
 8. Comprobar las funcionalidades implementadas antes de considerarlas terminadas.
 
-## 9. Evidencias
+## 14. Evidencias
 
-Se deben incorporar capturas de pantalla que demuestren el proceso de desarrollo:
+Las siguientes capturas documentan el desarrollo y las pruebas realizadas. Se incluyen imágenes de ambos avances cuando corresponden.
 
-- Capturas de las conversaciones de apoyo con IA.
-- Capturas de las pantallas implementadas.
-- Capturas de pruebas funcionales.
-- Capturas de correcciones de errores.
-- Capturas de los modelos y colecciones de MongoDB Atlas.
-- Capturas de la configuración de Cloudinary.
-- Capturas del despliegue exitoso del backend en Render.
-- Capturas de la aplicación móvil funcionando con el backend remoto.
+### 14.1. Evidencias del primer avance
 
-**Importante:** las capturas deben corresponder a evidencias reales del desarrollo. No se deben inventar resultados ni presentar imágenes ilustrativas como pruebas. Las capturas de configuración no deben mostrar contraseñas ni credenciales.
+<img src="img/avance-1/npx expo doctor.png" alt="Ejecutar npx expo doctor" width="500"> <img src="img/avance-1/Splash Screen.jpg" alt="Splash Screen" width="150"> <img src="img/avance-1/Login.jpg" alt="Página de Login" width="150"> <img src="img/avance-1/Registro.jpg" alt="Página de Registro" width="150"> <img src="img/avance-1/Inicio.jpg" alt="Página de Inicio" width="150"> <img src="img/avance-1/Tareas.jpg" alt="Página de Tareas" width="150"> <img src="img/avance-1/Calendario.jpg" alt="Página de Calendario" width="150"> <img src="img/avance-1/Asignaturas.jpg" alt="Página de Asignaturas" width="150"> <img src="img/avance-1/Captura de pantalla (38).png" alt="Ejemplo de prompt utilizado" width="500">
 
-## 10. Conclusión
+### 14.2. Base de datos MongoDB Atlas
+
+Colección de asignaturas
+
+<img src="img/avance-2/mongodb_asignaturas.png" alt="Colección de asignaturas" width="500">
+
+Colección de tareas
+
+<img src="img/avance-2/mongodb_tareas.png" alt="Colección de tareas" width="500">
+
+Colección de eventos 
+
+<img src="img/avance-2/mongodb_eventos.png" alt="Colección de eventos" width="500">
+
+### 14.3. Backend y API
+
+API desplegada en Render
+
+<img src="img/avance-2/api_render.png" alt="API desplegada en Render" width="500">
+
+Servidor backend
+
+<img src="img/avance-2/servidor_backend.png" alt="Servidor backend" width="500">
+
+### 14.4. Funcionalidad nativa y almacenamiento de imágenes
+
+Selector de imágenes
+
+<img src="img/avance-2/selector_imagenes.jpg" alt="Selector de imágenes" width="150">
+
+Imagen de una tarea
+
+<img src="img/avance-2/imagen_tarea.jpg" alt="Imagen de una tarea" width="150">
+
+Gestión de imágenes en Cloudinary
+
+<img src="img/avance-2/gestion_imagen_cloudinary.png" alt="Gestión de imágenes en Cloudinary" width="500">
+
+### 14.5. Seguridad y configuración
+
+Variables de entorno de Render
+
+<img src="img/avance-2/variables_render.png" alt="Variables de entorno de Render" width="500">
+
+Archivo .gitignore
+
+<img src="img/avance-2/gitignore.png" alt="Archivo gitignore" width="500">
+
+### 14.6. Uso de Inteligencia Artificial
+
+Prompts utilizados
+
+<img src="img/avance-2/implementar_cloudinary.png" alt="Prompt: Implementar Cloudinary" width="500"> <img src="img/avance-2/selector_de_imagenes.png" alt="Prompt: Selector de Imágenes" width="500"> <img src="img/avance-2/conectar_cloudinary_con_backend.png" alt="Prompt: Conectar Cloudinary con Backend" width="500">
+
+Correcciones y validaciones
+
+<img src="img/avance-2/error_de_guardado.png" alt="Error de guardado" width="500"> <img src="img/avance-2/solucion_de_guardado.png" alt="Solución de guardado" width="500"> <img src="img/avance-2/crear_configuracion_cloudinary.png" alt="Crear configuración Cloudinary" width="500">
+
+## 15. Conclusión
 
 La inteligencia artificial fue utilizada como una herramienta complementaria durante el desarrollo de UnivAgenda. Permitió resolver dudas, mejorar componentes, corregir errores, implementar funcionalidades y avanzar en la integración entre la aplicación móvil y el backend.
 
