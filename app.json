@@ -31,7 +31,13 @@
           "imageWidth": 200
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "UnivAgenda necesita acceso a tus fotografías para adjuntarlas a tus tareas."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
