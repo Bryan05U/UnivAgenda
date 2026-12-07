@@ -1,38 +1,30 @@
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
 
 import { Colors } from '@/constants/theme';
-import { loadData, StorageKeys } from '@/storage/appStorage';
+import {
+  obtenerAsignaturas,
+  type Asignatura,
+} from '@/services/asignaturas';
+import {
+  obtenerEventos,
+  type EstadoEvento,
+  type Evento,
+} from '@/services/eventos';
+import {
+  obtenerTareas,
+  type Tarea,
+} from '@/services/tareas';
 
 const colors = Colors.light;
-
-type Task = {
-  id: string;
-  title: string;
-  subject: string;
-  details: string;
-  dueDate: string;
-  dueTime: string;
-  completed: boolean;
-};
-
-type EventStatus = 'Próxima' | 'Pendiente' | 'Completada';
-
-type CalendarEvent = {
-  id: string;
-  title: string;
-  subject: string;
-  time: string;
-  status: EventStatus;
-};
-
-type CalendarEvents = Record<number, CalendarEvent[]>;
-
-type HomeEvent = CalendarEvent & {
-  day: number;
-};
 
 function StatusBadge({
   label,
@@ -83,7 +75,7 @@ function EventCard({
   title: string;
   subject: string;
   details: string;
-  status: EventStatus;
+  status: EstadoEvento;
 }) {
   const badgeBackground =
     status === 'Próxima'
@@ -114,50 +106,96 @@ function EventCard({
   );
 }
 
+function obtenerFechaLocal(fecha: string): Date {
+  const date = new Date(fecha);
+
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
+}
+
+function formatearFecha(fecha: string): string {
+  return new Date(fecha).toLocaleDateString('es-CL', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
 export default function HomeScreen() {
   const router = useRouter();
 
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvents>({});
+  const [tasks, setTasks] = useState<Tarea[]>([]);
+  const [subjects, setSubjects] = useState<Asignatura[]>([]);
+  const [events, setEvents] = useState<Evento[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadHomeData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const [storedTasks, storedSubjects, storedEvents] =
+        await Promise.all([
+          obtenerTareas(),
+          obtenerAsignaturas(),
+          obtenerEventos(),
+        ]);
+
+      setTasks(storedTasks);
+      setSubjects(storedSubjects);
+      setEvents(storedEvents);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo cargar la información'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-
-      async function loadHomeData() {
-        const [storedTasks, storedEvents] = await Promise.all([
-          loadData<Task[]>(StorageKeys.tasks, []),
-          loadData<CalendarEvents>(StorageKeys.calendarEvents, {}),
-        ]);
-
-        if (active) {
-          setTasks(storedTasks);
-          setCalendarEvents(storedEvents);
-        }
-      }
-
       loadHomeData();
-
-      return () => {
-        active = false;
-      };
-    }, [])
+    }, [loadHomeData])
   );
 
-  const pendingTasks = tasks.filter((task) => !task.completed).length;
+  const pendingTasks = tasks.filter(
+    (task) => !task.completed
+  ).length;
 
-  const upcomingEvents: HomeEvent[] = Object.entries(calendarEvents)
-    .flatMap(([day, events]) =>
-      (events || []).map((event) => ({
-        ...event,
-        day: Number(day),
-      }))
-    )
-    .filter((event) => event.status !== 'Completada' && event.day >= 22)
-    .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const upcomingEvents = events
+    .filter((event) => {
+      const eventDate = obtenerFechaLocal(event.date);
+
+      return (
+        event.status !== 'Completada' &&
+        eventDate.getTime() >= today.getTime()
+      );
+    })
+    .sort((a, b) => {
+      const dateDifference =
+        new Date(a.date).getTime() -
+        new Date(b.date).getTime();
+
+      return (
+        dateDifference ||
+        a.time.localeCompare(b.time)
+      );
+    });
 
   const upcomingEvaluations = upcomingEvents.filter((event) =>
-    event.subject.toLowerCase().includes('evaluación')
+    /evaluación|prueba|examen|control/i.test(
+      `${event.title} ${event.subject}`
+    )
   ).length;
 
   const displayedEvents = upcomingEvents.slice(0, 3);
@@ -172,7 +210,9 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View style={styles.headerText}>
-              <Text style={styles.greeting}>¡Hola, estudiante!</Text>
+              <Text style={styles.greeting}>
+                ¡Hola, estudiante!
+              </Text>
               <Text style={styles.subtitle}>
                 Organiza tu semana universitaria.
               </Text>
@@ -200,7 +240,9 @@ export default function HomeScreen() {
 
           <View style={styles.summaryNumbers}>
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryNumber}>{pendingTasks}</Text>
+              <Text style={styles.summaryNumber}>
+                {loading ? '—' : pendingTasks}
+              </Text>
               <Text style={styles.summaryLabel}>
                 Tareas pendientes
               </Text>
@@ -210,10 +252,21 @@ export default function HomeScreen() {
 
             <View style={styles.summaryItem}>
               <Text style={styles.summaryNumber}>
-                {upcomingEvaluations}
+                {loading ? '—' : upcomingEvaluations}
               </Text>
               <Text style={styles.summaryLabel}>
                 Evaluaciones próximas
+              </Text>
+            </View>
+
+            <View style={styles.summaryDivider} />
+
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryNumber}>
+                {loading ? '—' : subjects.length}
+              </Text>
+              <Text style={styles.summaryLabel}>
+                Asignaturas
               </Text>
             </View>
           </View>
@@ -221,7 +274,9 @@ export default function HomeScreen() {
 
         {/* Accesos directos */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Accesos directos</Text>
+          <Text style={styles.sectionTitle}>
+            Accesos directos
+          </Text>
 
           <View style={styles.shortcutsRow}>
             <Shortcut
@@ -240,16 +295,39 @@ export default function HomeScreen() {
 
         {/* Próximos eventos */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Próximos eventos</Text>
+          <Text style={styles.sectionTitle}>
+            Próximos eventos
+          </Text>
 
           <View style={styles.eventsList}>
-            {displayedEvents.length > 0 ? (
+            {loading ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyText}>
+                  Cargando información...
+                </Text>
+              </View>
+            ) : error ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.errorText}>
+                  {error}
+                </Text>
+
+                <Pressable
+                  style={styles.retryButton}
+                  onPress={loadHomeData}
+                >
+                  <Text style={styles.retryText}>
+                    Reintentar
+                  </Text>
+                </Pressable>
+              </View>
+            ) : displayedEvents.length > 0 ? (
               displayedEvents.map((event) => (
                 <EventCard
-                  key={event.id}
+                  key={event._id}
                   title={event.title}
                   subject={event.subject}
-                  details={`${event.day} nov · ${event.time}`}
+                  details={`${formatearFecha(event.date)} · ${event.time}`}
                   status={event.status}
                 />
               ))
@@ -337,12 +415,12 @@ const styles = StyleSheet.create({
   },
   summaryNumber: {
     fontFamily: 'FredokaBold',
-    fontSize: 32,
+    fontSize: 28,
     color: '#FFFFFF',
   },
   summaryLabel: {
     fontFamily: 'Fredoka',
-    fontSize: 13,
+    fontSize: 12,
     color: '#FFFFFF',
   },
   summaryDivider: {
@@ -350,7 +428,7 @@ const styles = StyleSheet.create({
     height: 48,
     backgroundColor: '#FFFFFF',
     opacity: 0.45,
-    marginHorizontal: 12,
+    marginHorizontal: 8,
   },
   section: {
     gap: 14,
@@ -431,11 +509,29 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: 14,
     padding: 18,
+    gap: 12,
   },
   emptyText: {
     fontFamily: 'Fredoka',
     fontSize: 14,
     color: colors.textSecondary,
+  },
+  errorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 14,
+    color: colors.overdueText,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  retryText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: '#FFFFFF',
   },
   pressed: {
     opacity: 0.7,

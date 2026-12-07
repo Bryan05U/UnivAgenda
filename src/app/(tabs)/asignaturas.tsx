@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
@@ -16,10 +17,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
 import {
-  loadData,
-  saveData,
-  StorageKeys,
-} from '@/storage/appStorage';
+  actualizarAsignatura,
+  Asignatura,
+  crearAsignatura,
+  eliminarAsignatura,
+  obtenerAsignaturas,
+} from '@/services/asignaturas';
 
 const colors = Colors.light;
 
@@ -33,54 +36,24 @@ type Subject = {
   room: string;
 };
 
-const initialSubjects: Subject[] = [
-  {
-    id: '1',
-    name: 'Matemáticas',
-    code: 'MAT101',
-    teacher: 'Docente de Matemáticas',
-    day: 'Lunes',
-    time: '08:30',
-    room: 'Sala 201',
-  },
-  {
-    id: '2',
-    name: 'Biología',
-    code: 'BIO102',
-    teacher: 'Docente de Biología',
-    day: 'Martes',
-    time: '10:00',
-    room: 'Laboratorio 1',
-  },
-  {
-    id: '3',
-    name: 'Historia',
-    code: 'HIS103',
-    teacher: 'Docente de Historia',
-    day: 'Miércoles',
-    time: '12:00',
-    room: 'Sala 105',
-  },
-];
-
-function normalizeSubject(subject: any): Subject {
-  const legacySchedule = String(subject.schedule ?? '');
-  const scheduleParts = legacySchedule.split('·');
-
+function normalizeSubject(subject: Asignatura): Subject {
   return {
-    id: String(subject.id),
-    name: subject.name ?? '',
-    code: subject.code ?? '',
-    teacher: subject.teacher ?? '',
-    day: subject.day ?? scheduleParts[0]?.trim() ?? 'Por definir',
-    time: subject.time ?? scheduleParts[1]?.trim() ?? 'Por definir',
-    room: subject.room ?? '',
+    id: subject._id,
+    name: subject.name,
+    code: subject.code,
+    teacher: subject.teacher,
+    day: subject.day,
+    time: subject.time,
+    room: subject.room,
   };
 }
 
 export default function AsignaturasScreen() {
-  const [subjects, setSubjects] = useState<Subject[]>(initialSubjects);
-  const [loaded, setLoaded] = useState(false);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
@@ -93,30 +66,30 @@ export default function AsignaturasScreen() {
   const [newTime, setNewTime] = useState('');
   const [newRoom, setNewRoom] = useState('');
 
-  useEffect(() => {
-    async function loadSubjects() {
-      try {
-        const savedSubjects = await loadData<any[]>(
-          StorageKeys.subjects,
-          initialSubjects
-        );
+  // Cargar asignaturas desde MongoDB
+  async function loadSubjects() {
+    try {
+      setError('');
+      setLoading(true);
 
-        setSubjects(savedSubjects.map(normalizeSubject));
-      } catch {
-        setSubjects(initialSubjects);
-      } finally {
-        setLoaded(true);
-      }
+      const data = await obtenerAsignaturas();
+
+      setSubjects(data.map(normalizeSubject));
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron cargar las asignaturas.';
+
+      setError(message);
+    } finally {
+      setLoading(false);
     }
+  }
 
+  useEffect(() => {
     loadSubjects();
   }, []);
-
-  useEffect(() => {
-    if (loaded) {
-      saveData(StorageKeys.subjects, subjects);
-    }
-  }, [subjects, loaded]);
 
   const filteredSubjects = subjects.filter((subject) => {
     const term = search.toLowerCase();
@@ -154,7 +127,7 @@ export default function AsignaturasScreen() {
     setModalVisible(true);
   }
 
-  function saveSubject() {
+  async function saveSubject() {
     if (
       !newName.trim() ||
       !newCode.trim() ||
@@ -180,46 +153,73 @@ export default function AsignaturasScreen() {
       return;
     }
 
-    if (editingId) {
-      setSubjects((current) =>
-        current.map((subject) =>
-          subject.id === editingId
-            ? {
-                ...subject,
-                name: newName.trim(),
-                code: newCode.trim().toUpperCase(),
-                teacher: newTeacher.trim(),
-                day: newDay.trim(),
-                time: newTime.trim(),
-                room: newRoom.trim(),
-              }
-            : subject
-        )
-      );
-    } else {
-      const newSubject: Subject = {
-        id: Date.now().toString(),
-        name: newName.trim(),
-        code: newCode.trim().toUpperCase(),
-        teacher: newTeacher.trim(),
-        day: newDay.trim(),
-        time: newTime.trim(),
-        room: newRoom.trim(),
-      };
+    const datos = {
+      name: newName.trim(),
+      code: newCode.trim().toUpperCase(),
+      teacher: newTeacher.trim(),
+      day: newDay.trim(),
+      time: newTime.trim(),
+      room: newRoom.trim(),
+    };
 
-      setSubjects((current) => [...current, newSubject]);
+    try {
+      setSaving(true);
+
+      if (editingId) {
+        const actualizada = await actualizarAsignatura(
+          editingId,
+          datos
+        );
+
+        setSubjects((current) =>
+          current.map((subject) =>
+            subject.id === editingId
+              ? normalizeSubject(actualizada)
+              : subject
+          )
+        );
+
+        Alert.alert(
+          'Asignatura actualizada',
+          'Los cambios se guardaron correctamente.'
+        );
+      } else {
+        const creada = await crearAsignatura(datos);
+
+        setSubjects((current) =>
+          [...current, normalizeSubject(creada)].sort((a, b) =>
+            a.name.localeCompare(b.name)
+          )
+        );
+
+        Alert.alert(
+          'Asignatura registrada',
+          'La asignatura se guardó correctamente en la base de datos.'
+        );
+      }
+
+      resetForm();
+      setModalVisible(false);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo guardar la asignatura.';
+
+      Alert.alert('Error al guardar', message);
+    } finally {
+      setSaving(false);
     }
-
-    resetForm();
-    setModalVisible(false);
   }
 
   function closeModal() {
+    if (saving) return;
+
     resetForm();
     setModalVisible(false);
   }
 
-  function deleteSubject(subject: Subject) {
+  async function confirmDelete(subject: Subject) {
     Alert.alert(
       'Eliminar asignatura',
       `¿Estás seguro de que deseas eliminar "${subject.name}"?`,
@@ -231,10 +231,30 @@ export default function AsignaturasScreen() {
         {
           text: 'Eliminar',
           style: 'destructive',
-          onPress: () => {
-            setSubjects((current) =>
-              current.filter((item) => item.id !== subject.id)
-            );
+          onPress: async () => {
+            try {
+              setDeletingId(subject.id);
+
+              await eliminarAsignatura(subject.id);
+
+              setSubjects((current) =>
+                current.filter((item) => item.id !== subject.id)
+              );
+
+              Alert.alert(
+                'Asignatura eliminada',
+                'El registro se eliminó correctamente.'
+              );
+            } catch (err) {
+              const message =
+                err instanceof Error
+                  ? err.message
+                  : 'No se pudo eliminar la asignatura.';
+
+              Alert.alert('Error al eliminar', message);
+            } finally {
+              setDeletingId(null);
+            }
           },
         },
       ]
@@ -242,6 +262,8 @@ export default function AsignaturasScreen() {
   }
 
   function renderSubject({ item }: { item: Subject }) {
+    const deleting = deletingId === item.id;
+
     return (
       <View style={styles.subjectCard}>
         <View style={styles.subjectHeader}>
@@ -281,6 +303,7 @@ export default function AsignaturasScreen() {
           <Pressable
             style={styles.editButton}
             onPress={() => openEditSubject(item)}
+            disabled={deleting || deletingId !== null}
             accessibilityRole="button"
             accessibilityLabel={`Editar ${item.name}`}
           >
@@ -288,12 +311,18 @@ export default function AsignaturasScreen() {
           </Pressable>
 
           <Pressable
-            style={styles.deleteButton}
-            onPress={() => deleteSubject(item)}
+            style={[
+              styles.deleteButton,
+              deleting && styles.disabledButton,
+            ]}
+            onPress={() => confirmDelete(item)}
+            disabled={deleting || deletingId !== null}
             accessibilityRole="button"
             accessibilityLabel={`Eliminar ${item.name}`}
           >
-            <Text style={styles.deleteButtonText}>Eliminar</Text>
+            <Text style={styles.deleteButtonText}>
+              {deleting ? 'Eliminando...' : 'Eliminar'}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -326,29 +355,55 @@ export default function AsignaturasScreen() {
           </Text>
         </View>
 
-        <FlatList
-          data={filteredSubjects}
-          keyExtractor={(item) => item.id}
-          renderItem={renderSubject}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>
-                {search
-                  ? 'No se encontraron asignaturas.'
-                  : 'Todavía no tienes asignaturas.'}
-              </Text>
-            </View>
-          }
-        />
+        {loading ? (
+          <View style={styles.statusContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.statusText}>
+              Cargando asignaturas...
+            </Text>
+          </View>
+        ) : error ? (
+          <View style={styles.statusContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+
+            <Pressable
+              style={styles.retryButton}
+              onPress={loadSubjects}
+            >
+              <Text style={styles.retryButtonText}>Reintentar</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredSubjects}
+            keyExtractor={(item) => item.id}
+            renderItem={renderSubject}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>
+                  {search
+                    ? 'No se encontraron asignaturas.'
+                    : 'Todavía no tienes asignaturas.'}
+                </Text>
+              </View>
+            }
+          />
+        )}
 
         <Pressable
-          style={styles.addButton}
+          style={[
+            styles.addButton,
+            (loading || !!error) && styles.disabledButton,
+          ]}
           onPress={openNewSubject}
+          disabled={loading || !!error}
           accessibilityRole="button"
         >
-          <Text style={styles.addButtonText}>+ Agregar asignatura</Text>
+          <Text style={styles.addButtonText}>
+            + Agregar asignatura
+          </Text>
         </Pressable>
 
         <Modal
@@ -383,6 +438,7 @@ export default function AsignaturasScreen() {
                   placeholderTextColor={colors.textSecondary}
                   value={newName}
                   onChangeText={setNewName}
+                  editable={!saving}
                 />
 
                 <Text style={styles.inputLabel}>Código</Text>
@@ -393,6 +449,7 @@ export default function AsignaturasScreen() {
                   value={newCode}
                   onChangeText={setNewCode}
                   autoCapitalize="characters"
+                  editable={!saving}
                 />
 
                 <Text style={styles.inputLabel}>Docente</Text>
@@ -402,6 +459,7 @@ export default function AsignaturasScreen() {
                   placeholderTextColor={colors.textSecondary}
                   value={newTeacher}
                   onChangeText={setNewTeacher}
+                  editable={!saving}
                 />
 
                 <Text style={styles.inputLabel}>Día de la semana</Text>
@@ -411,6 +469,7 @@ export default function AsignaturasScreen() {
                   placeholderTextColor={colors.textSecondary}
                   value={newDay}
                   onChangeText={setNewDay}
+                  editable={!saving}
                 />
 
                 <Text style={styles.inputLabel}>Hora de inicio</Text>
@@ -422,6 +481,7 @@ export default function AsignaturasScreen() {
                   onChangeText={setNewTime}
                   keyboardType="numbers-and-punctuation"
                   maxLength={5}
+                  editable={!saving}
                 />
 
                 <Text style={styles.inputLabel}>Sala</Text>
@@ -431,21 +491,33 @@ export default function AsignaturasScreen() {
                   placeholderTextColor={colors.textSecondary}
                   value={newRoom}
                   onChangeText={setNewRoom}
+                  editable={!saving}
                 />
 
                 <Pressable
-                  style={styles.saveButton}
+                  style={[
+                    styles.saveButton,
+                    saving && styles.disabledButton,
+                  ]}
                   onPress={saveSubject}
+                  disabled={saving}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.saveButtonText}>
-                    {editingId ? 'Guardar cambios' : 'Guardar asignatura'}
-                  </Text>
+                  {saving ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.saveButtonText}>
+                      {editingId
+                        ? 'Guardar cambios'
+                        : 'Guardar asignatura'}
+                    </Text>
+                  )}
                 </Pressable>
 
                 <Pressable
                   style={styles.cancelButton}
                   onPress={closeModal}
+                  disabled={saving}
                   accessibilityRole="button"
                 >
                   <Text style={styles.cancelButtonText}>Cancelar</Text>
@@ -615,6 +687,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.overdueText,
   },
+  disabledButton: {
+    opacity: 0.55,
+  },
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -624,6 +699,38 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  statusContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  statusText: {
+    fontFamily: 'Fredoka',
+    fontSize: 15,
+    color: colors.textSecondary,
+    marginTop: 12,
+  },
+  errorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 15,
+    color: colors.overdueText,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  retryButton: {
+    minHeight: 46,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    fontFamily: 'FredokaSemiBold',
+    fontSize: 15,
+    color: '#FFFFFF',
   },
   addButton: {
     minHeight: 52,

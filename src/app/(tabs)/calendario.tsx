@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -12,21 +13,28 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
-import { loadData, saveData, StorageKeys } from '@/storage/appStorage';
+import {
+  actualizarEvento,
+  crearEvento,
+  eliminarEvento,
+  obtenerEventos,
+  type EstadoEvento,
+  type Evento,
+} from '@/services/eventos';
+import { loadData, StorageKeys } from '@/storage/appStorage';
 
 const colors = Colors.light;
 
-type EventStatus = 'Próxima' | 'Pendiente' | 'Completada';
-
-type CalendarEvent = {
-  id: string;
-  title: string;
-  subject: string;
-  time: string;
-  status: EventStatus;
-};
-
-type CalendarEvents = Record<number, CalendarEvent[]>;
+type CalendarEvents = Record<
+  number,
+  {
+    id: string;
+    title: string;
+    subject: string;
+    time: string;
+    status: EstadoEvento;
+  }[]
+>;
 
 const initialEvents: CalendarEvents = {
   24: [
@@ -58,60 +66,152 @@ const initialEvents: CalendarEvents = {
   ],
 };
 
-const monthName = 'Noviembre';
-const year = 2026;
-const firstDayOffset = 6;
-
-const days = [
-  ...Array(firstDayOffset).fill(null),
-  ...Array.from({ length: 30 }, (_, index) => index + 1),
-];
-
 const weekdays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
+const monthFormatter = new Intl.DateTimeFormat('es-CL', {
+  month: 'long',
+  year: 'numeric',
+});
+
+function obtenerFechaISO(year: number, month: number, day: number) {
+  return new Date(year, month, day, 12).toISOString();
+}
+
+function obtenerCantidadDias(year: number, month: number) {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+function coincideFecha(event: Evento, year: number, month: number, day: number) {
+  const fecha = new Date(event.date);
+
+  return (
+    fecha.getFullYear() === year &&
+    fecha.getMonth() === month &&
+    fecha.getDate() === day
+  );
+}
+
+function obtenerDiaEvento(event: Evento) {
+  return new Date(event.date).getDate();
+}
+
 export default function CalendarScreen() {
-  const [selectedDay, setSelectedDay] = useState(24);
-  const [calendarEvents, setCalendarEvents] =
-    useState<CalendarEvents>(initialEvents);
-  const [loaded, setLoaded] = useState(false);
+  const ahora = new Date();
+
+  const [viewMonth, setViewMonth] = useState(
+    new Date(ahora.getFullYear(), ahora.getMonth(), 1)
+  );
+  const [selectedDay, setSelectedDay] = useState(ahora.getDate());
+
+  const [calendarEvents, setCalendarEvents] = useState<Evento[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newStatus, setNewStatus] =
-    useState<EventStatus>('Pendiente');
+    useState<EstadoEvento>('Pendiente');
+
+  const year = viewMonth.getFullYear();
+  const month = viewMonth.getMonth();
+
+  const monthName =
+    monthFormatter.format(viewMonth).charAt(0).toUpperCase() +
+    monthFormatter.format(viewMonth).slice(1);
+
+  const cantidadDias = obtenerCantidadDias(year, month);
+
+  // El calendario comienza la semana en lunes.
+  const firstDayOffset =
+    (new Date(year, month, 1).getDay() + 6) % 7;
+
+  const days = [
+    ...Array(firstDayOffset).fill(null),
+    ...Array.from({ length: cantidadDias }, (_, index) => index + 1),
+  ];
+
+  const selectedEvents = calendarEvents.filter((event) =>
+    coincideFecha(event, year, month, selectedDay)
+  );
+
+  const eventDays = new Set(
+    calendarEvents
+      .filter((event) => {
+        const fecha = new Date(event.date);
+
+        return (
+          fecha.getFullYear() === year &&
+          fecha.getMonth() === month
+        );
+      })
+      .map(obtenerDiaEvento)
+  );
+
+  const totalEvents = calendarEvents.length;
+
+  async function loadEvents() {
+    try {
+      setLoading(true);
+      setError('');
+
+      let eventos = await obtenerEventos();
+
+      // Si MongoDB está vacío, migramos las actividades locales.
+      if (eventos.length === 0) {
+        const storedEvents = await loadData<CalendarEvents>(
+          StorageKeys.calendarEvents,
+          initialEvents
+        );
+
+        const eventosLocales = Object.entries(storedEvents).flatMap(
+          ([day, activities]) =>
+            activities.map((event) => ({
+              title: event.title,
+              subject: event.subject,
+              date: obtenerFechaISO(2026, 10, Number(day)),
+              time: event.time,
+              status: event.status,
+            }))
+        );
+
+        for (const event of eventosLocales) {
+          await crearEvento(event);
+        }
+
+        if (eventosLocales.length > 0) {
+          eventos = await obtenerEventos();
+        }
+      }
+
+      setCalendarEvents(eventos);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron cargar las actividades'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    async function loadEvents() {
-      const storedEvents = await loadData<CalendarEvents>(
-        StorageKeys.calendarEvents,
-        initialEvents,
-      );
-
-      setCalendarEvents(storedEvents);
-      setLoaded(true);
-    }
-
     loadEvents();
   }, []);
 
-  useEffect(() => {
-    if (loaded) {
-      saveData(StorageKeys.calendarEvents, calendarEvents);
-    }
-  }, [calendarEvents, loaded]);
+  function changeMonth(direction: number) {
+    const newMonth = new Date(year, month + direction, 1);
+    const maxDay = obtenerCantidadDias(
+      newMonth.getFullYear(),
+      newMonth.getMonth()
+    );
 
-  const selectedEvents = calendarEvents[selectedDay] ?? [];
-
-  const eventDays = Object.keys(calendarEvents)
-    .filter((day) => (calendarEvents[Number(day)] ?? []).length > 0)
-    .map(Number);
-
-  const totalEvents = Object.values(calendarEvents).reduce(
-    (total, events) => total + events.length,
-    0,
-  );
+    setViewMonth(newMonth);
+    setSelectedDay((current) => Math.min(current, maxDay));
+  }
 
   function openModal() {
     setNewTitle('');
@@ -121,7 +221,7 @@ export default function CalendarScreen() {
     setModalVisible(true);
   }
 
-  function addEvent() {
+  async function addEvent() {
     if (
       !newTitle.trim() ||
       !newSubject.trim() ||
@@ -129,53 +229,76 @@ export default function CalendarScreen() {
     ) {
       Alert.alert(
         'Campos incompletos',
-        'Completa el título, la asignatura y la hora.',
+        'Completa el título, la asignatura y la hora.'
       );
       return;
     }
 
-    const newEvent: CalendarEvent = {
-      id: Date.now().toString(),
-      title: newTitle.trim(),
-      subject: `Actividad · ${newSubject.trim()}`,
-      time: newTime.trim(),
-      status: newStatus,
-    };
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
+      Alert.alert(
+        'Hora no válida',
+        'Ingresa una hora válida en formato HH:mm, por ejemplo 14:30.'
+      );
+      return;
+    }
 
-    setCalendarEvents((current) => ({
-      ...current,
-      [selectedDay]: [
-        ...(current[selectedDay] ?? []),
-        newEvent,
-      ],
-    }));
+    try {
+      setSaving(true);
 
-    setModalVisible(false);
+      const nuevoEvento = await crearEvento({
+        title: newTitle.trim(),
+        subject: `Actividad · ${newSubject.trim()}`,
+        date: obtenerFechaISO(year, month, selectedDay),
+        time: newTime.trim(),
+        status: newStatus,
+      });
 
-    Alert.alert(
-      '¡Actividad agregada!',
-      `Se agregó al ${selectedDay} de noviembre.`,
-    );
+      setCalendarEvents((current) => [...current, nuevoEvento]);
+      setModalVisible(false);
+
+      Alert.alert(
+        '¡Actividad agregada!',
+        `Se agregó al ${selectedDay} de ${monthName}.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'No se pudo guardar',
+        err instanceof Error
+          ? err.message
+          : 'Revisa tu conexión e inténtalo nuevamente.'
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function toggleEventStatus(day: number, eventId: string) {
-    setCalendarEvents((current) => ({
-      ...current,
-      [day]: (current[day] ?? []).map((event) => {
-        if (event.id !== eventId) return event;
+  async function toggleEventStatus(event: Evento) {
+    const nuevoEstado: EstadoEvento =
+      event.status === 'Completada'
+        ? 'Pendiente'
+        : 'Completada';
 
-        return {
-          ...event,
-          status:
-            event.status === 'Completada'
-              ? 'Pendiente'
-              : 'Completada',
-        };
-      }),
-    }));
+    try {
+      const actualizado = await actualizarEvento(event._id, {
+        status: nuevoEstado,
+      });
+
+      setCalendarEvents((current) =>
+        current.map((item) =>
+          item._id === event._id ? actualizado : item
+        )
+      );
+    } catch (err) {
+      Alert.alert(
+        'No se pudo actualizar',
+        err instanceof Error
+          ? err.message
+          : 'Inténtalo nuevamente.'
+      );
+    }
   }
 
-  function deleteEvent(day: number, eventId: string) {
+  function deleteEvent(event: Evento) {
     Alert.alert(
       'Eliminar actividad',
       '¿Estás seguro de que deseas eliminar esta actividad?',
@@ -187,20 +310,28 @@ export default function CalendarScreen() {
         {
           text: 'Eliminar',
           style: 'destructive',
-          onPress: () => {
-            setCalendarEvents((current) => ({
-              ...current,
-              [day]: (current[day] ?? []).filter(
-                (event) => event.id !== eventId,
-              ),
-            }));
+          onPress: async () => {
+            try {
+              await eliminarEvento(event._id);
+
+              setCalendarEvents((current) =>
+                current.filter((item) => item._id !== event._id)
+              );
+            } catch (err) {
+              Alert.alert(
+                'No se pudo eliminar',
+                err instanceof Error
+                  ? err.message
+                  : 'Inténtalo nuevamente.'
+              );
+            }
           },
         },
-      ],
+      ]
     );
   }
 
-  function getStatusStyle(status: EventStatus) {
+  function getStatusStyle(status: EstadoEvento) {
     if (status === 'Completada') {
       return {
         backgroundColor: colors.completedBackground,
@@ -235,13 +366,31 @@ export default function CalendarScreen() {
         </View>
 
         <View style={styles.monthHeader}>
-          <View>
-            <Text style={styles.monthTitle}>
-              {monthName} {year}
-            </Text>
-            <Text style={styles.monthSubtitle}>
-              {totalEvents} actividades registradas
-            </Text>
+          <View style={styles.monthNavigation}>
+            <Pressable
+              style={styles.monthArrow}
+              onPress={() => changeMonth(-1)}
+              accessibilityRole="button"
+              accessibilityLabel="Mes anterior"
+            >
+              <Text style={styles.monthArrowText}>‹</Text>
+            </Pressable>
+
+            <View style={styles.monthInfo}>
+              <Text style={styles.monthTitle}>{monthName}</Text>
+              <Text style={styles.monthSubtitle}>
+                {totalEvents} actividades registradas
+              </Text>
+            </View>
+
+            <Pressable
+              style={styles.monthArrow}
+              onPress={() => changeMonth(1)}
+              accessibilityRole="button"
+              accessibilityLabel="Mes siguiente"
+            >
+              <Text style={styles.monthArrowText}>›</Text>
+            </Pressable>
           </View>
         </View>
 
@@ -266,7 +415,7 @@ export default function CalendarScreen() {
               }
 
               const isSelected = selectedDay === day;
-              const hasEvents = eventDays.includes(day);
+              const hasEvents = eventDays.has(day);
 
               return (
                 <Pressable
@@ -307,6 +456,7 @@ export default function CalendarScreen() {
             <View style={styles.legendDot} />
             <Text style={styles.legendText}>Con actividades</Text>
           </View>
+
           <View style={styles.legendItem}>
             <View style={styles.selectedLegendDot} />
             <Text style={styles.legendText}>Día seleccionado</Text>
@@ -316,7 +466,7 @@ export default function CalendarScreen() {
         <View style={styles.eventsHeader}>
           <View>
             <Text style={styles.sectionTitle}>
-              {selectedDay} de noviembre
+              {selectedDay} de {monthName.split(' ')[0]}
             </Text>
             <Text style={styles.sectionSubtitle}>
               {selectedEvents.length === 1
@@ -326,7 +476,30 @@ export default function CalendarScreen() {
           </View>
         </View>
 
-        {selectedEvents.length === 0 ? (
+        {loading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.emptyText}>
+              Cargando actividades...
+            </Text>
+          </View>
+        ) : error ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>
+              No se pudo cargar el calendario
+            </Text>
+            <Text style={styles.emptyText}>{error}</Text>
+
+            <Pressable
+              style={styles.retryButton}
+              onPress={loadEvents}
+            >
+              <Text style={styles.retryButtonText}>
+                Reintentar
+              </Text>
+            </Pressable>
+          </View>
+        ) : selectedEvents.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>
               No hay actividades
@@ -340,7 +513,7 @@ export default function CalendarScreen() {
             const statusStyle = getStatusStyle(event.status);
 
             return (
-              <View key={event.id} style={styles.eventCard}>
+              <View key={event._id} style={styles.eventCard}>
                 <View style={styles.eventTop}>
                   <View style={styles.eventTimeContainer}>
                     <Text style={styles.eventTime}>
@@ -352,6 +525,7 @@ export default function CalendarScreen() {
                     <Text style={styles.eventTitle}>
                       {event.title}
                     </Text>
+
                     <Text style={styles.eventSubject}>
                       {event.subject}
                     </Text>
@@ -359,7 +533,9 @@ export default function CalendarScreen() {
                     <View
                       style={[
                         styles.statusBadge,
-                        { backgroundColor: statusStyle.backgroundColor },
+                        {
+                          backgroundColor: statusStyle.backgroundColor,
+                        },
                       ]}
                     >
                       <Text
@@ -380,9 +556,7 @@ export default function CalendarScreen() {
                       styles.completeButton,
                       pressed && styles.pressed,
                     ]}
-                    onPress={() =>
-                      toggleEventStatus(selectedDay, event.id)
-                    }
+                    onPress={() => toggleEventStatus(event)}
                   >
                     <Text style={styles.completeButtonText}>
                       {event.status === 'Completada'
@@ -396,9 +570,7 @@ export default function CalendarScreen() {
                       styles.deleteButton,
                       pressed && styles.pressed,
                     ]}
-                    onPress={() =>
-                      deleteEvent(selectedDay, event.id)
-                    }
+                    onPress={() => deleteEvent(event)}
                   >
                     <Text style={styles.deleteButtonText}>
                       Eliminar
@@ -414,8 +586,10 @@ export default function CalendarScreen() {
           style={({ pressed }) => [
             styles.addButton,
             pressed && styles.pressed,
+            (loading || !!error) && styles.disabledButton,
           ]}
           onPress={openModal}
+          disabled={loading || !!error}
         >
           <Text style={styles.addButtonText}>
             + Agregar actividad
@@ -438,8 +612,9 @@ export default function CalendarScreen() {
               <Text style={styles.modalTitle}>
                 Nueva actividad
               </Text>
+
               <Text style={styles.modalSubtitle}>
-                {selectedDay} de noviembre de {year}
+                {selectedDay} de {monthName}
               </Text>
 
               <Text style={styles.inputLabel}>Título</Text>
@@ -449,6 +624,7 @@ export default function CalendarScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newTitle}
                 onChangeText={setNewTitle}
+                maxLength={100}
               />
 
               <Text style={styles.inputLabel}>Asignatura</Text>
@@ -458,6 +634,7 @@ export default function CalendarScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newSubject}
                 onChangeText={setNewSubject}
+                maxLength={100}
               />
 
               <Text style={styles.inputLabel}>Hora</Text>
@@ -467,49 +644,59 @@ export default function CalendarScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newTime}
                 onChangeText={setNewTime}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
               />
 
               <Text style={styles.inputLabel}>Estado</Text>
               <View style={styles.statusOptions}>
-                {(['Próxima', 'Pendiente', 'Completada'] as EventStatus[]).map(
-                  (status) => (
-                    <Pressable
-                      key={status}
+                {(
+                  ['Próxima', 'Pendiente', 'Completada'] as EstadoEvento[]
+                ).map((status) => (
+                  <Pressable
+                    key={status}
+                    style={[
+                      styles.statusOption,
+                      newStatus === status &&
+                        styles.statusOptionSelected,
+                    ]}
+                    onPress={() => setNewStatus(status)}
+                  >
+                    <Text
                       style={[
-                        styles.statusOption,
-                        newStatus === status && styles.statusOptionSelected,
+                        styles.statusOptionText,
+                        newStatus === status &&
+                          styles.statusOptionTextSelected,
                       ]}
-                      onPress={() => setNewStatus(status)}
                     >
-                      <Text
-                        style={[
-                          styles.statusOptionText,
-                          newStatus === status &&
-                            styles.statusOptionTextSelected,
-                        ]}
-                      >
-                        {status}
-                      </Text>
-                    </Pressable>
-                  ),
-                )}
+                      {status}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
 
               <Pressable
                 style={({ pressed }) => [
                   styles.saveButton,
                   pressed && styles.pressed,
+                  saving && styles.disabledButton,
                 ]}
                 onPress={addEvent}
+                disabled={saving}
               >
-                <Text style={styles.saveButtonText}>
-                  Guardar actividad
-                </Text>
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>
+                    Guardar actividad
+                  </Text>
+                )}
               </Pressable>
 
               <Pressable
                 style={styles.cancelButton}
                 onPress={() => setModalVisible(false)}
+                disabled={saving}
               >
                 <Text style={styles.cancelButtonText}>
                   Cancelar
@@ -554,10 +741,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
+  monthNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  monthInfo: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  monthArrow: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.backgroundElement,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthArrowText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 30,
+    lineHeight: 34,
+    color: colors.primary,
+  },
   monthTitle: {
     fontFamily: 'FredokaSemiBold',
     fontSize: 20,
     color: colors.text,
+    textAlign: 'center',
   },
   monthSubtitle: {
     fontFamily: 'Fredoka',
@@ -665,12 +879,13 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 22,
     alignItems: 'center',
-    gap: 6,
+    gap: 10,
   },
   emptyTitle: {
     fontFamily: 'FredokaSemiBold',
     fontSize: 16,
     color: colors.text,
+    textAlign: 'center',
   },
   emptyText: {
     fontFamily: 'Fredoka',
@@ -678,6 +893,19 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  retryButton: {
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: 10,
+    backgroundColor: colors.upcomingBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.primary,
   },
   eventCard: {
     backgroundColor: colors.backgroundElement,
@@ -767,6 +995,9 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   modalOverlay: {
     flex: 1,

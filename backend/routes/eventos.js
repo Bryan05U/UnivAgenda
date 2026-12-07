@@ -1,0 +1,179 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import Evento from '../models/evento.js';
+
+const router = express.Router();
+
+const camposPermitidos = [
+  'title',
+  'subject',
+  'date',
+  'time',
+  'status',
+];
+
+const validarCampos = (body) => {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body)
+  ) {
+    return 'Los datos enviados no son válidos';
+  }
+
+  const campos = Object.keys(body);
+
+  if (campos.length === 0) {
+    return 'Debes enviar al menos un campo';
+  }
+
+  const campoNoPermitido = campos.find(
+    (campo) => !camposPermitidos.includes(campo)
+  );
+
+  if (campoNoPermitido) {
+    return `El campo "${campoNoPermitido}" no está permitido`;
+  }
+
+  return null;
+};
+
+// Obtener todos los eventos, ordenados por fecha y hora.
+router.get('/', async (req, res) => {
+  try {
+    const eventos = await Evento.find().sort({
+      date: 1,
+      time: 1,
+    });
+
+    res.json(eventos);
+  } catch (error) {
+    res.status(500).json({
+      message: 'No se pudieron obtener los eventos',
+    });
+  }
+});
+
+// Obtener un evento por su ID.
+router.get('/:id', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: 'El ID del evento no es válido',
+      });
+    }
+
+    const evento = await Evento.findById(req.params.id);
+
+    if (!evento) {
+      return res.status(404).json({
+        message: 'Evento no encontrado',
+      });
+    }
+
+    res.json(evento);
+  } catch (error) {
+    res.status(500).json({
+      message: 'No se pudo obtener el evento',
+    });
+  }
+});
+
+// Crear un evento.
+router.post('/', async (req, res) => {
+  try {
+    const errorCampos = validarCampos(req.body);
+
+    if (errorCampos) {
+      return res.status(400).json({
+        message: errorCampos,
+      });
+    }
+
+    const evento = await Evento.create(req.body);
+
+    res.status(201).json({
+      message: 'Evento creado correctamente',
+      evento,
+    });
+  } catch (error) {
+    res.status(400).json({
+      message: error.name === 'ValidationError'
+        ? error.message
+        : 'No se pudo crear el evento',
+    });
+  }
+});
+
+// Actualizar un evento.
+router.put('/:id', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: 'El ID del evento no es válido',
+      });
+    }
+
+    const errorCampos = validarCampos(req.body);
+
+    if (errorCampos) {
+      return res.status(400).json({
+        message: errorCampos,
+      });
+    }
+
+    const evento = await Evento.findById(req.params.id);
+
+    if (!evento) {
+      return res.status(404).json({
+        message: 'Evento no encontrado',
+      });
+    }
+
+    Object.assign(evento, req.body);
+
+    await evento.save();
+
+    res.json({
+      message: 'Evento actualizado correctamente',
+      evento,
+    });
+  } catch (error) {
+    res.status(400).json({
+      message: error.name === 'ValidationError'
+        ? error.message
+        : 'No se pudo actualizar el evento',
+    });
+  }
+});
+
+// Eliminar un evento.
+router.delete('/:id', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: 'El ID del evento no es válido',
+      });
+    }
+
+    const evento = await Evento.findByIdAndDelete(
+      req.params.id
+    );
+
+    if (!evento) {
+      return res.status(404).json({
+        message: 'Evento no encontrado',
+      });
+    }
+
+    res.json({
+      message: 'Evento eliminado correctamente',
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: 'No se pudo eliminar el evento',
+    });
+  }
+});
+
+export default router;

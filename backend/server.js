@@ -3,6 +3,7 @@ import 'dotenv/config';
 import express from 'express';
 import { connectDB } from './config/database.js';
 import asignaturasRoutes from './routes/asignaturas.js';
+import eventosRoutes from './routes/eventos.js';
 import tareasRoutes from './routes/tareas.js';
 
 const app = express();
@@ -23,6 +24,7 @@ app.get('/', (req, res) => {
 // Rutas de la API
 app.use('/api/tareas', tareasRoutes);
 app.use('/api/asignaturas', asignaturasRoutes);
+app.use('/api/eventos', eventosRoutes);
 
 // Iniciar servidor y conectar MongoDB
 const startServer = async () => {

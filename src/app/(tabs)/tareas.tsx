@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
@@ -15,7 +16,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
-import { loadData, saveData, StorageKeys } from '@/storage/appStorage';
+import {
+  actualizarTarea,
+  crearTarea,
+  eliminarTarea,
+  obtenerTareas,
+  type Tarea,
+} from '@/services/tareas';
+import { loadData, StorageKeys } from '@/storage/appStorage';
 
 const colors = Colors.light;
 
@@ -61,12 +69,80 @@ const initialTasks: Task[] = [
   },
 ];
 
+function convertirFechaAPI(fecha: string): string {
+  const partes = fecha.split('/');
+
+  if (partes.length !== 3) {
+    throw new Error('La fecha debe tener formato DD/MM/AAAA.');
+  }
+
+  const [dia, mes, anio] = partes.map(Number);
+  const fechaValida = new Date(Date.UTC(anio, mes - 1, dia));
+
+  if (
+    !dia ||
+    !mes ||
+    !anio ||
+    fechaValida.getUTCDate() !== dia ||
+    fechaValida.getUTCMonth() !== mes - 1 ||
+    fechaValida.getUTCFullYear() !== anio
+  ) {
+    throw new Error(
+      'Ingresa una fecha válida en formato DD/MM/AAAA.',
+    );
+  }
+
+  return fechaValida.toISOString();
+}
+
+function convertirFechaPantalla(fecha: string): string {
+  const valor = new Date(fecha);
+
+  if (Number.isNaN(valor.getTime())) {
+    return '';
+  }
+
+  const dia = String(valor.getUTCDate()).padStart(2, '0');
+  const mes = String(valor.getUTCMonth() + 1).padStart(2, '0');
+  const anio = valor.getUTCFullYear();
+
+  return `${dia}/${mes}/${anio}`;
+}
+
+function adaptarTarea(tarea: Tarea): Task {
+  return {
+    id: tarea._id,
+    title: tarea.title,
+    subject: tarea.subject,
+    details: tarea.details || '',
+    dueDate: convertirFechaPantalla(tarea.dueDate),
+    dueTime: tarea.dueTime,
+    completed: tarea.completed,
+  };
+}
+
+function prepararTareaAPI(task: Task) {
+  return {
+    title: task.title,
+    subject: task.subject,
+    details: task.details,
+    dueDate: convertirFechaAPI(task.dueDate),
+    dueTime: task.dueTime,
+    completed: task.completed,
+  };
+}
+
 export default function TasksScreen() {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('Todas');
   const [modalVisible, setModalVisible] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('');
@@ -74,37 +150,79 @@ export default function TasksScreen() {
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
 
-  useEffect(() => {
-    async function loadTasks() {
-      const storedTasks = await loadData<Task[]>(
-        StorageKeys.tasks,
-        initialTasks,
+  async function loadTasks() {
+    try {
+      setLoading(true);
+      setLoadError('');
+
+      let tareasAPI = await obtenerTareas();
+
+      // Si MongoDB está vacío, recuperamos las tareas locales.
+      if (tareasAPI.length === 0) {
+        const tareasLocales = await loadData<Task[]>(
+          StorageKeys.tasks,
+          initialTasks,
+        );
+
+        for (const tareaLocal of tareasLocales) {
+          await crearTarea(prepararTareaAPI(tareaLocal));
+        }
+
+        tareasAPI = await obtenerTareas();
+      }
+
+      setTasks(tareasAPI.map(adaptarTarea));
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudieron cargar las tareas.',
       );
-
-      setTasks(storedTasks);
-      setLoaded(true);
+    } finally {
+      setLoading(false);
     }
+  }
 
+  useEffect(() => {
     loadTasks();
   }, []);
 
-  useEffect(() => {
-    if (loaded) {
-      saveData(StorageKeys.tasks, tasks);
-    }
-  }, [tasks, loaded]);
+  async function toggleTask(id: string) {
+    const tarea = tasks.find((item) => item.id === id);
 
-  function toggleTask(id: string) {
-    setTasks((current) =>
-      current.map((task) =>
-        task.id === id
-          ? { ...task, completed: !task.completed }
-          : task,
-      ),
-    );
+    if (!tarea || busyTaskId) {
+      return;
+    }
+
+    try {
+      setBusyTaskId(id);
+
+      const actualizada = await actualizarTarea(id, {
+        completed: !tarea.completed,
+      });
+
+      setTasks((current) =>
+        current.map((item) =>
+          item.id === id ? adaptarTarea(actualizada) : item,
+        ),
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo actualizar',
+        error instanceof Error
+          ? error.message
+          : 'Inténtalo nuevamente.',
+      );
+    } finally {
+      setBusyTaskId(null);
+    }
   }
 
   function deleteTask(id: string) {
+    if (busyTaskId) {
+      return;
+    }
+
     Alert.alert(
       'Eliminar tarea',
       '¿Estás seguro de que deseas eliminar esta tarea?',
@@ -116,10 +234,25 @@ export default function TasksScreen() {
         {
           text: 'Eliminar',
           style: 'destructive',
-          onPress: () => {
-            setTasks((current) =>
-              current.filter((task) => task.id !== id),
-            );
+          onPress: async () => {
+            try {
+              setBusyTaskId(id);
+
+              await eliminarTarea(id);
+
+              setTasks((current) =>
+                current.filter((task) => task.id !== id),
+              );
+            } catch (error) {
+              Alert.alert(
+                'No se pudo eliminar',
+                error instanceof Error
+                  ? error.message
+                  : 'Inténtalo nuevamente.',
+              );
+            } finally {
+              setBusyTaskId(null);
+            }
           },
         },
       ],
@@ -127,6 +260,7 @@ export default function TasksScreen() {
   }
 
   function openModal() {
+    setEditingTaskId(null);
     setNewTitle('');
     setNewSubject('');
     setNewDetails('');
@@ -135,7 +269,25 @@ export default function TasksScreen() {
     setModalVisible(true);
   }
 
-  function addTask() {
+  function openEditModal(task: Task) {
+    if (busyTaskId || saving) {
+      return;
+    }
+
+    setEditingTaskId(task.id);
+    setNewTitle(task.title);
+    setNewSubject(task.subject);
+    setNewDetails(task.details);
+    setNewDate(task.dueDate);
+    setNewTime(task.dueTime);
+    setModalVisible(true);
+  }
+
+  async function saveTask() {
+    if (saving) {
+      return;
+    }
+
     if (
       !newTitle.trim() ||
       !newSubject.trim() ||
@@ -149,22 +301,84 @@ export default function TasksScreen() {
       return;
     }
 
-    const newTask: Task = {
-      id: Date.now().toString(),
-      title: newTitle.trim(),
-      subject: newSubject.trim(),
-      details: newDetails.trim(),
-      dueDate: newDate.trim(),
-      dueTime: newTime.trim(),
-      completed: false,
-    };
+    if (newTitle.trim().length < 3) {
+      Alert.alert(
+        'Título no válido',
+        'El título debe tener al menos 3 caracteres.',
+      );
+      return;
+    }
 
-    setTasks((current) => [...current, newTask]);
-    setFilter('Todas');
-    setSearch('');
-    setModalVisible(false);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
+      Alert.alert(
+        'Hora no válida',
+        'Ingresa una hora entre 00:00 y 23:59, usando el formato HH:MM.',
+      );
+      return;
+    }
 
-    Alert.alert('¡Tarea agregada!', 'La tarea se guardó correctamente.');
+    try {
+      setSaving(true);
+
+      const datos = {
+        title: newTitle.trim(),
+        subject: newSubject.trim(),
+        details: newDetails.trim(),
+        dueDate: convertirFechaAPI(newDate.trim()),
+        dueTime: newTime.trim(),
+        completed: false,
+      };
+
+      if (editingTaskId) {
+        const tareaActual = tasks.find((task) => task.id === editingTaskId);
+
+        if (!tareaActual) {
+          throw new Error('No se encontró la tarea que deseas editar.');
+        }
+
+        const tareaActualizada = await actualizarTarea(editingTaskId, {
+          ...datos,
+          completed: tareaActual.completed,
+        });
+
+        setTasks((current) =>
+          current.map((task) =>
+            task.id === editingTaskId ? adaptarTarea(tareaActualizada) : task,
+          ),
+        );
+
+        Alert.alert(
+          '¡Tarea actualizada!',
+          'Los cambios se guardaron correctamente en MongoDB.',
+        );
+      } else {
+        const tareaCreada = await crearTarea(datos);
+
+        setTasks((current) => [
+          ...current,
+          adaptarTarea(tareaCreada),
+        ]);
+
+        Alert.alert(
+          '¡Tarea agregada!',
+          'La tarea se guardó correctamente en MongoDB.',
+        );
+      }
+
+      setFilter('Todas');
+      setSearch('');
+      setModalVisible(false);
+      setEditingTaskId(null);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo guardar',
+        error instanceof Error
+          ? error.message
+          : 'Revisa los datos y tu conexión.',
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   const filteredTasks = tasks.filter((task) => {
@@ -186,7 +400,7 @@ export default function TasksScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FlatList
-        data={filteredTasks}
+        data={loading || loadError ? [] : filteredTasks}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
@@ -256,6 +470,7 @@ export default function TasksScreen() {
                 pressed && styles.pressed,
               ]}
               onPress={() => toggleTask(item.id)}
+              disabled={busyTaskId !== null}
               accessibilityRole="button"
               accessibilityLabel={`${item.title}. ${item.completed ? 'Completada' : 'Pendiente'}. Pulsa para cambiar el estado.`}
             >
@@ -314,24 +529,66 @@ export default function TasksScreen() {
               </View>
             </Pressable>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.deleteButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => deleteTask(item.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Eliminar ${item.title}`}
-            >
-              <Text style={styles.deleteButtonText}>Eliminar</Text>
-            </Pressable>
+            <View style={styles.taskActions}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.editButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => openEditModal(item)}
+                disabled={busyTaskId !== null || saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Editar ${item.title}`}
+              >
+                <Text style={styles.editButtonText}>Editar</Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.deleteButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => deleteTask(item.id)}
+                disabled={busyTaskId !== null || saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Eliminar ${item.title}`}
+              >
+                <Text style={styles.deleteButtonText}>
+                  {busyTaskId === item.id ? 'Procesando...' : 'Eliminar'}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>
-              No se encontraron tareas.
-            </Text>
+            {loading ? (
+              <>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={styles.emptyText}>
+                  Cargando tareas...
+                </Text>
+              </>
+            ) : loadError ? (
+              <>
+                <Text style={styles.emptyText}>
+                  No se pudieron cargar las tareas.
+                </Text>
+                <Text style={styles.errorText}>{loadError}</Text>
+                <Pressable
+                  style={styles.retryButton}
+                  onPress={loadTasks}
+                >
+                  <Text style={styles.retryButtonText}>
+                    Reintentar
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={styles.emptyText}>
+                No se encontraron tareas.
+              </Text>
+            )}
           </View>
         }
         ListFooterComponent={
@@ -341,6 +598,7 @@ export default function TasksScreen() {
               pressed && styles.pressed,
             ]}
             onPress={openModal}
+            disabled={loading || !!loadError}
             accessibilityRole="button"
           >
             <Text style={styles.addButtonText}>+ Agregar tarea</Text>
@@ -352,7 +610,9 @@ export default function TasksScreen() {
         visible={modalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={() => {
+          if (!saving) setModalVisible(false);
+        }}
       >
         <KeyboardAvoidingView
           style={styles.modalOverlay}
@@ -363,9 +623,13 @@ export default function TasksScreen() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.modalTitle}>Nueva tarea</Text>
+              <Text style={styles.modalTitle}>
+                {editingTaskId ? 'Editar tarea' : 'Nueva tarea'}
+              </Text>
               <Text style={styles.modalSubtitle}>
-                Completa los datos de tu actividad.
+                {editingTaskId
+                  ? 'Modifica los datos de tu actividad.'
+                  : 'Completa los datos de tu actividad.'}
               </Text>
 
               <Text style={styles.inputLabel}>Título</Text>
@@ -375,6 +639,8 @@ export default function TasksScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newTitle}
                 onChangeText={setNewTitle}
+                editable={!saving}
+                maxLength={100}
               />
 
               <Text style={styles.inputLabel}>Asignatura</Text>
@@ -384,6 +650,8 @@ export default function TasksScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newSubject}
                 onChangeText={setNewSubject}
+                editable={!saving}
+                maxLength={80}
               />
 
               <Text style={styles.inputLabel}>Detalles</Text>
@@ -394,6 +662,8 @@ export default function TasksScreen() {
                 value={newDetails}
                 onChangeText={setNewDetails}
                 multiline
+                editable={!saving}
+                maxLength={1000}
               />
 
               <Text style={styles.inputLabel}>Fecha de entrega</Text>
@@ -403,6 +673,8 @@ export default function TasksScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newDate}
                 onChangeText={setNewDate}
+                editable={!saving}
+                maxLength={10}
               />
 
               <Text style={styles.inputLabel}>Hora</Text>
@@ -412,21 +684,32 @@ export default function TasksScreen() {
                 placeholderTextColor={colors.textSecondary}
                 value={newTime}
                 onChangeText={setNewTime}
+                editable={!saving}
+                maxLength={5}
               />
 
               <Pressable
                 style={({ pressed }) => [
                   styles.saveButton,
                   pressed && styles.pressed,
+                  saving && styles.disabledButton,
                 ]}
-                onPress={addTask}
+                onPress={saveTask}
+                disabled={saving}
               >
-                <Text style={styles.saveButtonText}>Guardar tarea</Text>
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>
+                    {editingTaskId ? 'Guardar cambios' : 'Guardar tarea'}
+                  </Text>
+                )}
               </Pressable>
 
               <Pressable
                 style={styles.cancelButton}
                 onPress={() => setModalVisible(false)}
+                disabled={saving}
               >
                 <Text style={styles.cancelButtonText}>Cancelar</Text>
               </Pressable>
@@ -621,7 +904,26 @@ const styles = StyleSheet.create({
   completedStatusText: {
     color: colors.completedText,
   },
+  taskActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  editButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 10,
+    backgroundColor: colors.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editButtonText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.primary,
+    textAlign: 'center',
+  },
   deleteButton: {
+    flex: 1,
     minHeight: 48,
     borderRadius: 10,
     borderWidth: 1,
@@ -651,14 +953,39 @@ const styles = StyleSheet.create({
   empty: {
     paddingVertical: 32,
     alignItems: 'center',
+    gap: 12,
   },
   emptyText: {
     fontFamily: 'Fredoka',
     fontSize: 14,
     color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  errorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 13,
+    color: colors.overdueText,
+    textAlign: 'center',
+  },
+  retryButton: {
+    minHeight: 44,
+    minWidth: 140,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: '#FFFFFF',
   },
   pressed: {
     opacity: 0.7,
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   modalOverlay: {
     flex: 1,
