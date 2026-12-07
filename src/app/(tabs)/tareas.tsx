@@ -832,7 +832,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaBold',
     fontSize: 24,
     color: colors.text,
   },

@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   greeting: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaBold',
     fontSize: 24,
     color: colors.text,
   },

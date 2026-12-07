@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -36,6 +35,15 @@ type Subject = {
   room: string;
 };
 
+type FormErrors = {
+  name?: string;
+  code?: string;
+  teacher?: string;
+  day?: string;
+  time?: string;
+  room?: string;
+};
+
 function normalizeSubject(subject: Asignatura): Subject {
   return {
     id: subject._id,
@@ -66,7 +74,8 @@ export default function AsignaturasScreen() {
   const [newTime, setNewTime] = useState('');
   const [newRoom, setNewRoom] = useState('');
 
-  // Cargar asignaturas desde MongoDB
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
+
   async function loadSubjects() {
     try {
       setError('');
@@ -109,6 +118,7 @@ export default function AsignaturasScreen() {
     setNewTime('');
     setNewRoom('');
     setEditingId(null);
+    setFormErrors({});
   }
 
   function openNewSubject() {
@@ -124,32 +134,42 @@ export default function AsignaturasScreen() {
     setNewDay(subject.day);
     setNewTime(subject.time);
     setNewRoom(subject.room);
+    setFormErrors({});
     setModalVisible(true);
   }
 
   async function saveSubject() {
-    if (
-      !newName.trim() ||
-      !newCode.trim() ||
-      !newTeacher.trim() ||
-      !newDay.trim() ||
-      !newTime.trim() ||
-      !newRoom.trim()
-    ) {
-      Alert.alert(
-        'Campos incompletos',
-        'Completa todos los campos para guardar la asignatura.'
-      );
-      return;
+    const errors: FormErrors = {};
+
+    if (!newName.trim()) {
+      errors.name = 'Ingresa el nombre de la asignatura.';
     }
 
-    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (!newCode.trim()) {
+      errors.code = 'Ingresa el código de la asignatura.';
+    }
 
-    if (!timePattern.test(newTime.trim())) {
-      Alert.alert(
-        'Hora no válida',
-        'Escribe la hora en formato de 24 horas. Por ejemplo: 08:30 o 14:00.'
-      );
+    if (!newTeacher.trim()) {
+      errors.teacher = 'Ingresa el nombre del docente.';
+    }
+
+    if (!newDay.trim()) {
+      errors.day = 'Ingresa el día de la semana.';
+    }
+
+    if (!newTime.trim()) {
+      errors.time = 'Ingresa la hora de inicio.';
+    } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime.trim())) {
+      errors.time = 'Utiliza el formato HH:mm. Ejemplo: 08:30.';
+    }
+
+    if (!newRoom.trim()) {
+      errors.room = 'Ingresa la sala de clases.';
+    }
+
+    setFormErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
@@ -261,11 +281,11 @@ export default function AsignaturasScreen() {
     );
   }
 
-  function renderSubject({ item }: { item: Subject }) {
+  function renderSubject(item: Subject) {
     const deleting = deletingId === item.id;
 
     return (
-      <View style={styles.subjectCard}>
+      <View key={item.id} style={styles.subjectCard}>
         <View style={styles.subjectHeader}>
           <View style={styles.subjectIcon}>
             <Text style={styles.subjectIconText}>◈</Text>
@@ -301,7 +321,10 @@ export default function AsignaturasScreen() {
 
         <View style={styles.actionsContainer}>
           <Pressable
-            style={styles.editButton}
+            style={({ pressed }) => [
+              styles.editButton,
+              pressed && !deletingId && styles.pressed,
+            ]}
             onPress={() => openEditSubject(item)}
             disabled={deleting || deletingId !== null}
             accessibilityRole="button"
@@ -311,9 +334,10 @@ export default function AsignaturasScreen() {
           </Pressable>
 
           <Pressable
-            style={[
+            style={({ pressed }) => [
               styles.deleteButton,
               deleting && styles.disabledButton,
+              pressed && !deletingId && styles.pressed,
             ]}
             onPress={() => confirmDelete(item)}
             disabled={deleting || deletingId !== null}
@@ -330,8 +354,12 @@ export default function AsignaturasScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Asignaturas</Text>
           <Text style={styles.subtitle}>
@@ -367,35 +395,34 @@ export default function AsignaturasScreen() {
             <Text style={styles.errorText}>{error}</Text>
 
             <Pressable
-              style={styles.retryButton}
+              style={({ pressed }) => [
+                styles.retryButton,
+                pressed && styles.pressed,
+              ]}
               onPress={loadSubjects}
             >
               <Text style={styles.retryButtonText}>Reintentar</Text>
             </Pressable>
           </View>
+        ) : filteredSubjects.length > 0 ? (
+          <View style={styles.listContent}>
+            {filteredSubjects.map(renderSubject)}
+          </View>
         ) : (
-          <FlatList
-            data={filteredSubjects}
-            keyExtractor={(item) => item.id}
-            renderItem={renderSubject}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>
-                  {search
-                    ? 'No se encontraron asignaturas.'
-                    : 'Todavía no tienes asignaturas.'}
-                </Text>
-              </View>
-            }
-          />
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+              {search
+                ? 'No se encontraron asignaturas.'
+                : 'Todavía no tienes asignaturas.'}
+            </Text>
+          </View>
         )}
 
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.addButton,
             (loading || !!error) && styles.disabledButton,
+            pressed && !loading && !error && styles.pressed,
           ]}
           onPress={openNewSubject}
           disabled={loading || !!error}
@@ -405,128 +432,204 @@ export default function AsignaturasScreen() {
             + Agregar asignatura
           </Text>
         </Pressable>
+      </ScrollView>
 
-        <Modal
-          visible={modalVisible}
-          animationType="slide"
-          transparent
-          onRequestClose={closeModal}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={closeModal}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <KeyboardAvoidingView
-            style={styles.modalOverlay}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          >
-            <View style={styles.modalContent}>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
+          <View style={styles.modalContent}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.modalTitle}>
+                {editingId ? 'Editar asignatura' : 'Nueva asignatura'}
+              </Text>
+
+              <Text style={styles.modalSubtitle}>
+                {editingId
+                  ? 'Modifica la información del curso.'
+                  : 'Completa la información del curso.'}
+              </Text>
+
+              <Text style={styles.inputLabel}>Nombre</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.name && styles.inputError,
+                ]}
+                placeholder="Ej. Física"
+                placeholderTextColor={colors.textSecondary}
+                value={newName}
+                onChangeText={(value) => {
+                  setNewName(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    name: undefined,
+                  }));
+                }}
+                editable={!saving}
+              />
+              {formErrors.name && (
+                <Text style={styles.fieldError}>{formErrors.name}</Text>
+              )}
+
+              <Text style={styles.inputLabel}>Código</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.code && styles.inputError,
+                ]}
+                placeholder="Ej. FIS104"
+                placeholderTextColor={colors.textSecondary}
+                value={newCode}
+                onChangeText={(value) => {
+                  setNewCode(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    code: undefined,
+                  }));
+                }}
+                autoCapitalize="characters"
+                editable={!saving}
+              />
+              {formErrors.code && (
+                <Text style={styles.fieldError}>{formErrors.code}</Text>
+              )}
+
+              <Text style={styles.inputLabel}>Docente</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.teacher && styles.inputError,
+                ]}
+                placeholder="Nombre del docente"
+                placeholderTextColor={colors.textSecondary}
+                value={newTeacher}
+                onChangeText={(value) => {
+                  setNewTeacher(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    teacher: undefined,
+                  }));
+                }}
+                editable={!saving}
+              />
+              {formErrors.teacher && (
+                <Text style={styles.fieldError}>{formErrors.teacher}</Text>
+              )}
+
+              <Text style={styles.inputLabel}>Día de la semana</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.day && styles.inputError,
+                ]}
+                placeholder="Ej. Jueves"
+                placeholderTextColor={colors.textSecondary}
+                value={newDay}
+                onChangeText={(value) => {
+                  setNewDay(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    day: undefined,
+                  }));
+                }}
+                editable={!saving}
+              />
+              {formErrors.day && (
+                <Text style={styles.fieldError}>{formErrors.day}</Text>
+              )}
+
+              <Text style={styles.inputLabel}>Hora de inicio</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.time && styles.inputError,
+                ]}
+                placeholder="Ej. 09:30"
+                placeholderTextColor={colors.textSecondary}
+                value={newTime}
+                onChangeText={(value) => {
+                  setNewTime(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    time: undefined,
+                  }));
+                }}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+                editable={!saving}
+              />
+              {formErrors.time && (
+                <Text style={styles.fieldError}>{formErrors.time}</Text>
+              )}
+
+              <Text style={styles.inputLabel}>Sala</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.room && styles.inputError,
+                ]}
+                placeholder="Ej. Sala 202"
+                placeholderTextColor={colors.textSecondary}
+                value={newRoom}
+                onChangeText={(value) => {
+                  setNewRoom(value);
+                  setFormErrors((current) => ({
+                    ...current,
+                    room: undefined,
+                  }));
+                }}
+                editable={!saving}
+              />
+              {formErrors.room && (
+                <Text style={styles.fieldError}>{formErrors.room}</Text>
+              )}
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  saving && styles.disabledButton,
+                  pressed && !saving && styles.pressed,
+                ]}
+                onPress={saveSubject}
+                disabled={saving}
+                accessibilityRole="button"
               >
-                <Text style={styles.modalTitle}>
-                  {editingId ? 'Editar asignatura' : 'Nueva asignatura'}
-                </Text>
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>
+                    {editingId
+                      ? 'Guardar cambios'
+                      : 'Guardar asignatura'}
+                  </Text>
+                )}
+              </Pressable>
 
-                <Text style={styles.modalSubtitle}>
-                  {editingId
-                    ? 'Modifica la información del curso.'
-                    : 'Completa la información del curso.'}
-                </Text>
-
-                <Text style={styles.inputLabel}>Nombre</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Ej. Física"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newName}
-                  onChangeText={setNewName}
-                  editable={!saving}
-                />
-
-                <Text style={styles.inputLabel}>Código</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Ej. FIS104"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newCode}
-                  onChangeText={setNewCode}
-                  autoCapitalize="characters"
-                  editable={!saving}
-                />
-
-                <Text style={styles.inputLabel}>Docente</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Nombre del docente"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newTeacher}
-                  onChangeText={setNewTeacher}
-                  editable={!saving}
-                />
-
-                <Text style={styles.inputLabel}>Día de la semana</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Ej. Jueves"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newDay}
-                  onChangeText={setNewDay}
-                  editable={!saving}
-                />
-
-                <Text style={styles.inputLabel}>Hora de inicio</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Ej. 09:30"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newTime}
-                  onChangeText={setNewTime}
-                  keyboardType="numbers-and-punctuation"
-                  maxLength={5}
-                  editable={!saving}
-                />
-
-                <Text style={styles.inputLabel}>Sala</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Ej. Sala 202"
-                  placeholderTextColor={colors.textSecondary}
-                  value={newRoom}
-                  onChangeText={setNewRoom}
-                  editable={!saving}
-                />
-
-                <Pressable
-                  style={[
-                    styles.saveButton,
-                    saving && styles.disabledButton,
-                  ]}
-                  onPress={saveSubject}
-                  disabled={saving}
-                  accessibilityRole="button"
-                >
-                  {saving ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.saveButtonText}>
-                      {editingId
-                        ? 'Guardar cambios'
-                        : 'Guardar asignatura'}
-                    </Text>
-                  )}
-                </Pressable>
-
-                <Pressable
-                  style={styles.cancelButton}
-                  onPress={closeModal}
-                  disabled={saving}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.cancelButtonText}>Cancelar</Text>
-                </Pressable>
-              </ScrollView>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
-      </View>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.cancelButton,
+                  pressed && !saving && styles.pressed,
+                ]}
+                onPress={closeModal}
+                disabled={saving}
+                accessibilityRole="button"
+              >
+                <Text style={styles.cancelButtonText}>Cancelar</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -537,23 +640,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   container: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 32,
+    gap: 24,
   },
   header: {
-    marginBottom: 20,
+    gap: 6,
   },
   title: {
     fontFamily: 'FredokaBold',
-    fontSize: 26,
+    fontSize: 24,
     color: colors.text,
   },
   subtitle: {
     fontFamily: 'Fredoka',
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.textSecondary,
-    marginTop: 4,
   },
   searchInput: {
     height: 50,
@@ -565,13 +669,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Fredoka',
     fontSize: 15,
     color: colors.text,
-    marginBottom: 22,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
   },
   sectionTitle: {
     fontFamily: 'FredokaSemiBold',
@@ -584,8 +686,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   listContent: {
-    paddingBottom: 16,
-    flexGrow: 1,
+    gap: 14,
   },
   subjectCard: {
     backgroundColor: colors.backgroundElement,
@@ -593,7 +694,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 16,
-    marginBottom: 14,
   },
   subjectHeader: {
     flexDirection: 'row',
@@ -690,6 +790,9 @@ const styles = StyleSheet.create({
   disabledButton: {
     opacity: 0.55,
   },
+  pressed: {
+    opacity: 0.7,
+  },
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -701,10 +804,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   statusContainer: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
+    paddingVertical: 40,
   },
   statusText: {
     fontFamily: 'Fredoka',
@@ -728,7 +831,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryButtonText: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaMedium',
     fontSize: 15,
     color: '#FFFFFF',
   },
@@ -738,24 +841,24 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
   },
   addButtonText: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaMedium',
     fontSize: 16,
     color: '#FFFFFF',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(32,38,56,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
   },
   modalContent: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 22,
-    paddingBottom: 30,
+    width: '100%',
+    backgroundColor: colors.backgroundElement,
+    borderRadius: 18,
+    padding: 24,
     maxHeight: '90%',
   },
   modalTitle: {
@@ -788,8 +891,18 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: 14,
   },
+  inputError: {
+    borderColor: colors.overdueText,
+  },
+  fieldError: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.overdueText,
+    marginTop: -9,
+    marginBottom: 12,
+  },
   saveButton: {
-    minHeight: 50,
+    minHeight: 52,
     backgroundColor: colors.primary,
     borderRadius: 12,
     alignItems: 'center',
@@ -797,7 +910,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   saveButtonText: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaMedium',
     fontSize: 16,
     color: '#FFFFFF',
   },
