@@ -97,10 +97,16 @@ router.post('/', async (req, res) => {
       evento,
     });
   } catch (error) {
-    res.status(400).json({
-      message: error.name === 'ValidationError'
-        ? error.message
-        : 'No se pudo crear el evento',
+    if (error.name === 'ValidationError' || error.name === 'CastError') {
+      return res.status(400).json({
+        message: error.message,
+      });
+    }
+
+    console.error('Error al crear evento:', error);
+
+    res.status(500).json({
+      message: 'No se pudo crear el evento',
     });
   }
 });
@@ -139,10 +145,16 @@ router.put('/:id', async (req, res) => {
       evento,
     });
   } catch (error) {
-    res.status(400).json({
-      message: error.name === 'ValidationError'
-        ? error.message
-        : 'No se pudo actualizar el evento',
+    if (error.name === 'ValidationError' || error.name === 'CastError') {
+      return res.status(400).json({
+        message: error.message,
+      });
+    }
+
+    console.error('Error al actualizar evento:', error);
+
+    res.status(500).json({
+      message: 'No se pudo actualizar el evento',
     });
   }
 });
