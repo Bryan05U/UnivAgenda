@@ -1,31 +1,47 @@
 # UnivAgenda
-<p align="center"> <img width="300" height="300" alt="Logo App" src="https://github.com/user-attachments/assets/cb76e987-45de-4439-a368-d294538451d7" />
+
+<p align="center">
+  <img width="300" height="300" alt="Logo App" src="https://github.com/user-attachments/assets/cb76e987-45de-4439-a368-d294538451d7" />
+</p>
 
 **Aplicación móvil de organización universitaria**
 
-UnivAgenda es una aplicación móvil desarrollada para ayudar a estudiantes universitarios a organizar sus actividades académicas, administrar sus tareas, consultar un calendario y mantener ordenadas sus asignaturas.
+UnivAgenda es una aplicación móvil desarrollada para ayudar a estudiantes universitarios a organizar sus actividades académicas, administrar sus tareas, consultar eventos y mantener ordenadas sus asignaturas.
 
 ## 📋 1. Características principales
 
 - **Inicio:** resumen de la actividad académica.
-- **Tareas:** registro, consulta, seguimiento y eliminación de tareas.
-- **Calendario:** organización de eventos y fechas importantes.
-- **Asignaturas:** registro, búsqueda, edición y eliminación de asignaturas, con información de días y horarios.
+- **Tareas:** registro, consulta, actualización y eliminación de tareas, con posibilidad de adjuntar imágenes.
+- **Calendario:** organización y consulta de eventos y fechas importantes.
+- **Asignaturas:** registro, búsqueda, edición y eliminación de asignaturas, con información de docentes, días y horarios.
 - **Login y Registro:** pantallas de acceso y registro de demostración.
 - **Perfil:** sección de información y opciones de usuario.
-- **Almacenamiento local:** conservación de información mediante AsyncStorage.
+- **Almacenamiento en la nube:** persistencia de información mediante MongoDB Atlas.
+- **Gestión de imágenes:** almacenamiento de imágenes mediante Cloudinary.
 
-> La autenticación de Login y Registro corresponde a una implementación de demostración; no utiliza actualmente un servicio de autenticación externo.
+> La autenticación de Login y Registro corresponde a una implementación de demostración. Actualmente no se crean cuentas ni se verifica la identidad de los usuarios.
 
 ## 💻 2. Tecnologías utilizadas
 
+**Aplicación móvil**
 - React Native
 - Expo SDK 58
 - Expo Router
 - TypeScript
-- AsyncStorage
 - Expo Go
+
+**Backend y almacenamiento**
+- Node.js
+- Express
+- MongoDB Atlas
+- Mongoose
+- Cloudinary
+- Multer
+
+**Herramientas de desarrollo y diseño**
+- Git y GitHub
 - Figma
+- Canva
 
 ## 🎨 3. Diseño e identidad visual
 
@@ -46,6 +62,8 @@ https://canva.link/8xuoyvbya5c870f
 - Node.js
 - npm
 - Expo Go en un dispositivo móvil, o un entorno compatible para ejecutar la aplicación.
+- Cuenta de MongoDB Atlas.
+- Cuenta de Cloudinary para la gestión de imágenes.
 
 ## 🔽 5. Instalación
 
@@ -61,15 +79,42 @@ Entrar en la carpeta del proyecto:
 cd UnivAgenda
 ```
 
-Instalar las dependencias:
+Instalar las dependencias de la aplicación móvil:
 
 ```bash
 npm install
 ```
 
-## Ejecución
+### Configuración de variables de entorno
 
-Iniciar el servidor de desarrollo:
+En la carpeta raíz del proyecto, crear un archivo `.env` con la siguiente variable:
+
+```env
+EXPO_PUBLIC_API_URL=https://univagenda-backend.onrender.com
+```
+
+Esta variable indica la dirección del backend al que se conecta la aplicación móvil.
+
+Para ejecutar el backend localmente, crear el archivo `backend/.env`:
+
+```env
+PORT=3000
+MONGODB_URI=tu_uri_de_mongodb
+
+CLOUDINARY_CLOUD_NAME=tu_cloud_name
+CLOUDINARY_API_KEY=tu_api_key
+CLOUDINARY_API_SECRET=tu_api_secret
+```
+
+Reemplazar los valores de ejemplo por las credenciales correspondientes.
+
+> Los archivos `.env` contienen información sensible y no deben subirse al repositorio. El archivo `backend/.env.example` proporciona una referencia de las variables necesarias.
+
+## ⚙️ 6. Ejecución
+
+### Aplicación móvil
+
+Desde la carpeta raíz del proyecto:
 
 ```bash
 npx expo start
@@ -83,19 +128,79 @@ npx expo start --web
 
 También se puede escanear el código QR desde Expo Go para probar la aplicación en un dispositivo móvil.
 
-## ✅ 6. Validaciones
+### Backend local
 
-Durante el desarrollo se realizaron pruebas funcionales de navegación, formularios, gestión de tareas, calendario, asignaturas y almacenamiento local.
+Abrir una terminal y entrar en la carpeta del backend:
 
-Se ejecutaron las siguientes comprobaciones:
+```bash
+cd backend
+```
+
+Instalar las dependencias:
+
+```bash
+npm install
+```
+
+Iniciar el servidor:
+
+```bash
+npm start
+```
+
+El backend estará disponible localmente en:
+
+```text
+http://localhost:3000
+```
+
+### Backend desplegado
+
+El backend de UnivAgenda se encuentra desplegado en Render:
+
+https://univagenda-backend.onrender.com
+
+La aplicación móvil utiliza esta dirección mediante la variable `EXPO_PUBLIC_API_URL`, por lo que no necesita ejecutar el backend localmente para acceder a los datos.
+
+El backend se conecta a MongoDB Atlas para almacenar la información y utiliza Cloudinary para gestionar las imágenes.
+
+## 🗄️ 7. Base de datos y API
+
+La aplicación utiliza MongoDB Atlas como sistema de almacenamiento, mediante un backend desarrollado con Express y Mongoose.
+
+Se utilizan tres colecciones principales:
+
+- **Tareas:** almacena las tareas académicas, sus fechas, estados, asignaturas e imágenes.
+- **Asignaturas:** almacena los datos de las asignaturas, docentes y horarios.
+- **Eventos:** almacena los eventos académicos, fechas, horas y estados.
+
+Las peticiones HTTP se encuentran separadas de las pantallas mediante servicios de la aplicación.
+
+Principales rutas de la API:
+
+| Recurso | Endpoint |
+|---|---|
+| Tareas | `/api/tareas` |
+| Asignaturas | `/api/asignaturas` |
+| Eventos | `/api/eventos` |
+
+Las credenciales de MongoDB Atlas y Cloudinary se configuran exclusivamente en el backend.
+
+## ✅ 8. Validaciones y pruebas
+
+Durante el desarrollo se realizaron pruebas funcionales de navegación, formularios, gestión de tareas, calendario, asignaturas, eventos y conexión con el backend.
+
+Se realizaron comprobaciones mediante:
 
 - `npx tsc --noEmit`
 - `npx expo install --check`
 - `npx expo-doctor`
 
-**Resultado de Expo Doctor: 20/20 verificaciones aprobadas.**
+**Resultado de Expo Doctor:** 20/20 verificaciones aprobadas.
 
-## 💡 7. Uso de inteligencia artificial
+También se comprobó el funcionamiento del backend desplegado, la conexión con MongoDB Atlas y las operaciones desde la aplicación móvil.
+
+## 💡 9. Uso de inteligencia artificial
 
 ChatGPT se utilizó como herramienta de apoyo para resolver dudas técnicas, revisar código, corregir errores y mejorar la experiencia de usuario.
 
@@ -105,13 +210,12 @@ El detalle del proceso se encuentra en:
 
 `docs/bitacora.md`
 
-## 📑 8. Progreso
+## 📑 10. Progreso
 
-- **Avance App Móvil 1:** 22 de noviembre (18:00 hrs) (TERMINADO)
-- **Avance App Móvil 2:** 9 de diciembre (11:30 hrs) ⬅
-- **Proyecto App Móvil:** 14 de diciembre (14:15 hrs)
+- **Avance App Móvil 1:** 22 de noviembre (18:00 hrs) (TERMINADO).
+- **Avance App Móvil 2:** 9 de diciembre (11:30 hrs).
+- **Proyecto App Móvil:** 14 de diciembre (14:15 hrs).
 
-## © 9. Autoría
+## © 11. Autoría
 
 Proyecto académico desarrollado como aplicación móvil de organización universitaria.
-
