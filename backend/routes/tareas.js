@@ -60,6 +60,121 @@ const subirImagenCloudinary = (archivo) => {
   });
 };
 
+// Obtiene el public_id a partir de una URL de Cloudinary.
+const obtenerPublicId = (imageUrl) => {
+  try {
+    const url = new URL(imageUrl);
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+
+    if (
+      url.hostname !== 'res.cloudinary.com' ||
+      !cloudName
+    ) {
+      return null;
+    }
+
+    const partes = url.pathname.split('/').filter(Boolean);
+
+    if (partes[0] !== cloudName) {
+      return null;
+    }
+
+    const indiceUpload = partes.indexOf('upload');
+
+    if (
+      indiceUpload === -1 ||
+      partes[indiceUpload - 1] !== 'image'
+    ) {
+      return null;
+    }
+
+    const rutaImagen = partes.slice(indiceUpload + 1);
+
+    // Elimina la versión de Cloudinary, si existe.
+    if (/^v\d+$/.test(rutaImagen[0] || '')) {
+      rutaImagen.shift();
+    }
+
+    if (rutaImagen.length === 0) {
+      return null;
+    }
+
+    // El public_id no incluye la extensión del archivo.
+    const ultimoIndice = rutaImagen.length - 1;
+
+    rutaImagen[ultimoIndice] = rutaImagen[ultimoIndice].replace(
+      /\.[^.]+$/,
+      ''
+    );
+
+    return rutaImagen.join('/');
+  } catch {
+    return null;
+  }
+};
+
+// Elimina una imagen solamente si ninguna otra tarea la utiliza.
+const eliminarImagenSiNoSeUtiliza = async (
+  imageUrl,
+  tareaId = null
+) => {
+  if (!imageUrl) {
+    return;
+  }
+
+  try {
+    const filtro = {
+      imageUrl,
+    };
+
+    if (tareaId) {
+      filtro._id = { $ne: tareaId };
+    }
+
+    const imagenEnUso = await Tarea.exists(filtro);
+
+    if (imagenEnUso) {
+      console.log(
+        'La imagen se conserva porque otra tarea todavía la utiliza'
+      );
+      return;
+    }
+
+    const publicId = obtenerPublicId(imageUrl);
+
+    if (!publicId) {
+      console.warn(
+        'No se pudo obtener el public_id de la imagen:',
+        imageUrl
+      );
+      return;
+    }
+
+    const resultado = await cloudinary.uploader.destroy(
+      publicId,
+      {
+        resource_type: 'image',
+      }
+    );
+
+    if (resultado.result === 'ok') {
+      console.log(
+        `Imagen eliminada de Cloudinary: ${publicId}`
+      );
+    } else {
+      console.warn(
+        `Cloudinary no eliminó la imagen: ${publicId}`,
+        resultado.result
+      );
+    }
+  } catch (error) {
+    console.error(
+      'Error al eliminar imagen de Cloudinary:',
+      error.message
+    );
+  }
+};
+
 // GET: consultar todas las tareas.
 router.get('/', async (req, res) => {
   try {
@@ -216,9 +331,22 @@ router.put('/:id', async (req, res) => {
       });
     }
 
+    const imagenAnterior = tarea.imageUrl;
+
     Object.assign(tarea, req.body);
 
     const tareaActualizada = await tarea.save();
+
+    // Si se quitó o reemplazó la imagen, intenta eliminar la anterior.
+    if (
+      imagenAnterior &&
+      imagenAnterior !== tareaActualizada.imageUrl
+    ) {
+      await eliminarImagenSiNoSeUtiliza(
+        imagenAnterior,
+        tareaActualizada._id
+      );
+    }
 
     res.json({
       message: 'Tarea actualizada correctamente',
@@ -260,6 +388,14 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({
         message: 'Tarea no encontrada',
       });
+    }
+
+    // Elimina la imagen solamente si ninguna otra tarea la utiliza.
+    if (tarea.imageUrl) {
+      await eliminarImagenSiNoSeUtiliza(
+        tarea.imageUrl,
+        tarea._id
+      );
     }
 
     res.json({

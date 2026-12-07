@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 export type Tarea = {
@@ -53,26 +55,11 @@ async function solicitar<T>(
  */
 export const subirImagenTarea = async (uri: string): Promise<string> => {
   const nombreArchivo = uri.split('/').pop() || 'fotografia.jpg';
-  const extension = nombreArchivo.split('.').pop()?.toLowerCase() || 'jpg';
-  const tipoMime =
-    extension === 'png'
-      ? 'image/png'
-      : extension === 'webp'
-        ? 'image/webp'
-        : extension === 'heic'
-          ? 'image/heic'
-          : 'image/jpeg';
 
+  const archivo = new File(uri);
   const formulario = new FormData();
 
-  formulario.append(
-    'imagen',
-    {
-      uri,
-      name: nombreArchivo.includes('.') ? nombreArchivo : 'fotografia.jpg',
-      type: tipoMime,
-    } as any
-  );
+  formulario.append('imagen', archivo, nombreArchivo);
 
   const respuesta = await fetch(`${obtenerURL()}/api/tareas/imagen`, {
     method: 'POST',
@@ -88,7 +75,9 @@ export const subirImagenTarea = async (uri: string): Promise<string> => {
   }
 
   if (!resultado.imageUrl) {
-    throw new Error('Cloudinary no devolvió la dirección de la fotografía');
+    throw new Error(
+      'Cloudinary no devolvió la dirección de la fotografía'
+    );
   }
 
   return resultado.imageUrl as string;
