@@ -11,7 +11,7 @@
 - **Despliegue del backend:** Render.
 - **Diseño:** Figma.
 - **Fecha de registro inicial:** 22 de noviembre de 2026.
-- **Actualización:** 7 de diciembre de 2026.
+- **Actualización:** 9 de diciembre de 2026.
 
 ## 2. Enlaces del proyecto
 
@@ -303,7 +303,68 @@ Posteriormente, se actualizó la variable `EXPO_PUBLIC_API_URL` para utilizar la
 
 La aplicación pudo consultar y crear registros correctamente utilizando el servicio desplegado.
 
-## 13. Uso responsable de IA
+## 13. Compilación de la aplicación Android
+
+Se realizó la configuración y compilación de UnivAgenda para generar una aplicación instalable en dispositivos Android, utilizando Expo Application Services (EAS Build).
+
+### 13.1. Configuración de compilación
+
+Se configuraron los siguientes elementos:
+
+- Archivo `app.json`: configuración general de la aplicación, identidad visual e identificador del paquete Android.
+- Archivo `eas.json`: configuración de los perfiles de compilación.
+- Perfil utilizado: `preview`.
+- Tipo de distribución: `internal`.
+- Formato generado: APK.
+- Identificador del paquete: `com.univagenda.app`.
+
+### 13.2. Configuración de variables de entorno
+
+Se configuró la variable `EXPO_PUBLIC_API_URL` en el entorno `preview` de EAS, utilizando la dirección pública del backend desplegado en Render.
+
+Esta configuración permite que la aplicación compilada realice solicitudes al backend remoto.
+
+### 13.3. Proceso de compilación
+
+La compilación se realizó mediante el siguiente comando:
+
+```bash
+npx eas-cli build --platform android --profile preview
+```
+
+EAS Build completó el proceso correctamente y generó el archivo APK.
+
+**Datos de la compilación:**
+
+- Plataforma: Android.
+- Perfil: `preview`.
+- Versión: 1.0.0 (1).
+- Formato: APK.
+- SDK de Expo: 58.0.0.
+- Fecha: 9 de diciembre de 2026.
+- Estado: Succeeded.
+- Commit asociado: `4bdfeb5`.
+
+**Enlace de la compilación:**
+
+https://expo.dev/accounts/bryan05u/projects/UnivAgenda/builds/aafbe57f-816f-49d5-ae9a-97c7fe956d83
+
+### 13.4. Pruebas de la APK instalada
+
+Una vez finalizada la compilación, se instaló la aplicación en un dispositivo Android y se realizaron pruebas funcionales.
+
+Se comprobó:
+
+- Apertura y navegación de la aplicación.
+- Consulta y registro de tareas.
+- Funcionamiento de las asignaturas y el calendario.
+- Conexión con el backend desplegado en Render.
+- Persistencia de información mediante MongoDB Atlas.
+- Selección, subida y visualización de imágenes mediante Cloudinary.
+
+Las pruebas finalizaron satisfactoriamente y la aplicación funcionó correctamente en el dispositivo.
+
+## 14. Uso responsable de IA
 
 Durante el proyecto se consideraron los siguientes criterios:
 
@@ -316,15 +377,15 @@ Durante el proyecto se consideraron los siguientes criterios:
 7. Verificar las configuraciones de seguridad y evitar compartir credenciales en las conversaciones.
 8. Comprobar las funcionalidades implementadas antes de considerarlas terminadas.
 
-## 14. Evidencias
+## 15. Evidencias
 
 Las siguientes capturas documentan el desarrollo y las pruebas realizadas. Se incluyen imágenes de ambos avances cuando corresponden.
 
-### 14.1. Evidencias del primer avance
+### 15.1. Evidencias del primer avance
 
 <img src="img/avance-1/npx expo doctor.png" alt="Ejecutar npx expo doctor" width="500"> <img src="img/avance-1/Splash Screen.jpg" alt="Splash Screen" width="150"> <img src="img/avance-1/Login.jpg" alt="Página de Login" width="150"> <img src="img/avance-1/Registro.jpg" alt="Página de Registro" width="150"> <img src="img/avance-1/Inicio.jpg" alt="Página de Inicio" width="150"> <img src="img/avance-1/Tareas.jpg" alt="Página de Tareas" width="150"> <img src="img/avance-1/Calendario.jpg" alt="Página de Calendario" width="150"> <img src="img/avance-1/Asignaturas.jpg" alt="Página de Asignaturas" width="150"> <img src="img/avance-1/Captura de pantalla (38).png" alt="Ejemplo de prompt utilizado" width="500">
 
-### 14.2. Base de datos MongoDB Atlas
+### 15.2. Base de datos MongoDB Atlas
 
 Colección de asignaturas
 
@@ -338,7 +399,7 @@ Colección de eventos
 
 <img src="img/avance-2/mongodb_eventos.png" alt="Colección de eventos" width="500">
 
-### 14.3. Backend y API
+### 15.3. Backend y API
 
 API desplegada en Render
 
@@ -348,7 +409,7 @@ Servidor backend
 
 <img src="img/avance-2/servidor_backend.png" alt="Servidor backend" width="500">
 
-### 14.4. Funcionalidad nativa y almacenamiento de imágenes
+### 15.4. Funcionalidad nativa y almacenamiento de imágenes
 
 Selector de imágenes
 
@@ -362,7 +423,7 @@ Gestión de imágenes en Cloudinary
 
 <img src="img/avance-2/gestion_imagen_cloudinary.png" alt="Gestión de imágenes en Cloudinary" width="500">
 
-### 14.5. Seguridad y configuración
+### 15.5. Seguridad y configuración
 
 Variables de entorno de Render
 
@@ -372,7 +433,7 @@ Archivo .gitignore
 
 <img src="img/avance-2/gitignore.png" alt="Archivo gitignore" width="500">
 
-### 14.6. Uso de Inteligencia Artificial
+### 15.6. Uso de Inteligencia Artificial
 
 Prompts utilizados
 
@@ -382,7 +443,13 @@ Correcciones y validaciones
 
 <img src="img/avance-2/error_de_guardado.png" alt="Error de guardado" width="500"> <img src="img/avance-2/solucion_de_guardado.png" alt="Solución de guardado" width="500"> <img src="img/avance-2/crear_configuracion_cloudinary.png" alt="Crear configuración Cloudinary" width="500">
 
-## 15. Conclusión
+### 15.7 Evidencias de la APK
+
+Se incluyen evidencias de la compilación e instalación de UnivAgenda en un dispositivo Android.
+
+<img src="img/avance-2/compilacion_exitosa.png" alt="Compilación exitosa" width="500"> <img src="img/avance-2/enlace_instalacion.png" alt="Enlace instalación" width="500"> <img src="img/avance-2/app_instalada.jpg" alt="App instalada" width="150"> <img src="img/avance-2/app_funcionando.jpg" alt="App funcionando" width="150">
+
+## 16. Conclusión
 
 La inteligencia artificial fue utilizada como una herramienta complementaria durante el desarrollo de UnivAgenda. Permitió resolver dudas, mejorar componentes, corregir errores, implementar funcionalidades y avanzar en la integración entre la aplicación móvil y el backend.
 
