@@ -286,7 +286,7 @@ Las soluciones implementadas fueron comprobadas durante el desarrollo.
 
 - Ejecución de `npx tsc --noEmit`, sin errores.
 - Ejecución de `npx expo install --check`, con dependencias actualizadas.
-- Ejecución de `npx expo-doctor`, con 20/20 verificaciones aprobadas.
+- Ejecución de `npx expo doctor`. La verificación completa no pudo finalizar debido a un problema de conexión TLS con los servicios de Expo.
 - Comprobación de la sintaxis del backend mediante `node --check`.
 - Verificación de la conexión entre el backend y MongoDB Atlas.
 - Pruebas de las rutas de la API.

@@ -49,23 +49,17 @@ El diseño de UnivAgenda se desarrolló considerando una identidad visual propia
 
 La tipografía utilizada es Fredoka y el logotipo corresponde al diseño original del proyecto.
 
-**Diseño en Figma:**
+-> [**Diseño en Figma**](https://www.figma.com/design/Izjp1hq621p5XGNyg5on8z/UnivAgenda---Avance-1?node-id=0-1&t=CHXfo2ELGOPaYYC3-1)
 
-https://www.figma.com/design/Izjp1hq621p5XGNyg5on8z/UnivAgenda---Avance-1?node-id=0-1&t=CHXfo2ELGOPaYYC3-1
-
-**Logotipos en Canva:**
-
-https://canva.link/8xuoyvbya5c870f
+-> [**Logotipos en Canva**](https://canva.link/8xuoyvbya5c870f)
 
 ## 📝 4. Requisitos
 
-- Node.js
-- npm
-- Expo Go en un dispositivo móvil, o un entorno compatible para ejecutar la aplicación.
-- Cuenta de MongoDB Atlas.
-- Cuenta de Cloudinary para la gestión de imágenes.
+- **Para ejecutar el proyecto:** Node.js, npm y Expo Go (opcional, para probar en un dispositivo).
+- **Para instalar la APK:** dispositivo Android y conexión a Internet.
+- **Para administrar el backend:** cuentas de MongoDB Atlas y Cloudinary.
 
-## 🔽 5. Instalación
+## 🔽 5. Instalación del repositorio
 
 Clonar el repositorio:
 
@@ -196,7 +190,7 @@ Se realizaron comprobaciones mediante:
 - `npx expo install --check`
 - `npx expo-doctor`
 
-**Resultado de Expo Doctor:** 20/20 verificaciones aprobadas.
+**Validación de dependencias:** npx expo install --check confirmó que las dependencias del proyecto se encuentran actualizadas y son compatibles con la versión de Expo utilizada. La verificación completa de Expo Doctor quedó pendiente debido a un problema de conexión con sus servicios.
 
 También se comprobó el funcionamiento del backend desplegado, la conexión con MongoDB Atlas y las operaciones desde la aplicación móvil.
 
@@ -216,6 +210,34 @@ El detalle del proceso se encuentra en:
 - **Avance App Móvil 2:** 9 de diciembre (11:30 hrs) (TERMINADO).
 - **Proyecto App Móvil:** 14 de diciembre (14:15 hrs).
 
-## © 11. Autoría
+## 📲 11. Instalación de la APK
+
+UnivAgenda cuenta con una versión compilada para dispositivos Android en formato APK, generada mediante Expo Application Services (EAS Build).
+
+### Descargar la aplicación
+Para descargar la última versión de UnivAgenda, ingresa al siguiente enlace:
+
+-> [**Descargar UnivAgenda para Android (APK)**](https://expo.dev/accounts/bryan05u/projects/UnivAgenda/builds/aafbe57f-816f-49d5-ae9a-97c7fe956d83)
+
+Una vez ingresado a la página de EAS Build, selecciona la opción Install o Download para obtener el archivo APK.
+
+### Pasos para instalar
+- Descargar el archivo APK en un dispositivo Android.
+- Abrir el archivo descargado.
+- Si el dispositivo lo solicita, permitir la instalación de aplicaciones desde esa fuente.
+- Seleccionar Instalar y esperar a que finalice el proceso.
+- Una vez instalada, abrir UnivAgenda desde el menú de aplicaciones.
+
+### Información de la compilación
+- **Plataforma:** Android.
+- **Formato:** APK.
+- **Versión:** 1.0.0.
+- **Herramienta de compilación:** Expo EAS Build.
+- **Perfil:** preview.
+- **Fecha de compilación:** 9 de diciembre de 2026.
+
+**Nota:** La aplicación requiere conexión a Internet para comunicarse con el backend desplegado en Render y acceder a los datos almacenados en MongoDB Atlas. Si Android bloquea la instalación, verifica que tengas habilitada la opción «Permitir instalar aplicaciones desconocidas» para la aplicación desde la que abriste el archivo APK. No es necesario desactivar Google Play Protect.
+
+## © 12. Autoría
 
 Proyecto académico desarrollado como aplicación móvil de organización universitaria.
