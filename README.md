@@ -188,7 +188,7 @@ Se realizaron comprobaciones mediante:
 
 - `npx tsc --noEmit`
 - `npx expo install --check`
-- `npx expo-doctor`
+- `npx expo doctor`
 
 **Validación de dependencias:** npx expo install --check confirmó que las dependencias del proyecto se encuentran actualizadas y son compatibles con la versión de Expo utilizada. La verificación completa de Expo Doctor quedó pendiente debido a un problema de conexión con sus servicios.
 
