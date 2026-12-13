@@ -180,15 +180,13 @@ export default function HomeScreen() {
       setTasks(storedTasks);
       setSubjects(storedSubjects);
       setEvents(storedEvents);
-    } catch (err) {
+    } catch {
       setTasks([]);
       setSubjects([]);
       setEvents([]);
 
       setError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo cargar la información'
+        'No pudimos cargar la información. Comprueba tu conexión e inténtalo nuevamente.'
       );
     } finally {
       setLoading(false);

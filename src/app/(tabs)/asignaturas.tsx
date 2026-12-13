@@ -86,14 +86,11 @@ export default function AsignaturasScreen() {
       const data = await obtenerAsignaturas();
 
       setSubjects(data.map(normalizeSubject));
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'No se pudieron cargar las asignaturas.';
-
+    } catch {
       setSubjects([]);
-      setError(message);
+      setError(
+        'No pudimos cargar tus asignaturas. Comprueba tu conexión e inténtalo nuevamente.',
+      );
     } finally {
       setLoading(false);
     }
@@ -225,13 +222,11 @@ export default function AsignaturasScreen() {
 
       resetForm();
       setModalVisible(false);
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'No se pudo guardar la asignatura.';
-
-      Alert.alert('Error al guardar', message);
+    } catch {
+      Alert.alert(
+        'No se pudo guardar',
+        'No se pudieron guardar los cambios. Comprueba tu conexión e inténtalo nuevamente.',
+      );
     } finally {
       setSaving(false);
     }
@@ -270,13 +265,11 @@ export default function AsignaturasScreen() {
                 'Asignatura eliminada',
                 'El registro se eliminó correctamente.'
               );
-            } catch (err) {
-              const message =
-                err instanceof Error
-                  ? err.message
-                  : 'No se pudo eliminar la asignatura.';
-
-              Alert.alert('Error al eliminar', message);
+            } catch {
+              Alert.alert(
+                'No se pudo eliminar',
+                'No se pudo eliminar la asignatura. Comprueba tu conexión e inténtalo nuevamente.',
+              );
             } finally {
               setDeletingId(null);
             }

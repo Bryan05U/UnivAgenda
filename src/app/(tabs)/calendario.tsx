@@ -271,12 +271,10 @@ export default function CalendarScreen() {
       }
 
       setCalendarEvents(eventos);
-    } catch (err) {
+    } catch {
       setCalendarEvents([]);
       setError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudieron cargar las actividades'
+          'No pudimos cargar las actividades. Comprueba tu conexión e inténtalo nuevamente.'
       );
     } finally {
       setLoading(false);
@@ -428,12 +426,10 @@ export default function CalendarScreen() {
       setModalVisible(false);
       setEditingEvent(null);
       setFormErrors({});
-    } catch (err) {
+    } catch {
       Alert.alert(
         editingEvent ? 'No se pudo actualizar' : 'No se pudo guardar',
-        err instanceof Error
-          ? err.message
-          : 'Revisa tu conexión e inténtalo nuevamente.'
+        'No se pudieron guardar los cambios. Comprueba tu conexión e inténtalo nuevamente.'
       );
     } finally {
       setSaving(false);
@@ -456,12 +452,10 @@ export default function CalendarScreen() {
           item._id === event._id ? actualizado : item
         )
       );
-    } catch (err) {
+    } catch {
       Alert.alert(
         'No se pudo actualizar',
-        err instanceof Error
-          ? err.message
-          : 'Inténtalo nuevamente.'
+        'No se pudieron actualizar los cambios. Comprueba tu conexión e inténtalo nuevamente.'
       );
     }
   }
@@ -487,12 +481,10 @@ export default function CalendarScreen() {
               setCalendarEvents((current) =>
                 current.filter((item) => item._id !== event._id)
               );
-            } catch (err) {
+            } catch {
               Alert.alert(
                 'No se pudo eliminar',
-                err instanceof Error
-                  ? err.message
-                  : 'Inténtalo nuevamente.'
+                'No se pudo eliminar la actividad. Comprueba tu conexión e inténtalo nuevamente.'
               );
             } finally {
               setDeletingId(null);

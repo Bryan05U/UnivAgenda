@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from 'expo-router';
@@ -151,6 +152,25 @@ function prepararTareaAPI(task: Task) {
   };
 }
 
+function obtenerFechaHora(hora: string): Date {
+  const fecha = new Date();
+
+  const coincidencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hora);
+
+  if (coincidencia) {
+    fecha.setHours(
+      Number(coincidencia[1]),
+      Number(coincidencia[2]),
+      0,
+      0,
+    );
+  } else {
+    fecha.setSeconds(0, 0);
+  }
+
+  return fecha;
+}
+
 export default function TasksScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [search, setSearch] = useState('');
@@ -172,6 +192,7 @@ export default function TasksScreen() {
   const [newImageUri, setNewImageUri] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<TaskErrors>({});
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   function clearTaskError(field: TaskField) {
     setFieldErrors((current) => {
@@ -240,13 +261,10 @@ export default function TasksScreen() {
       }
 
       setTasks(tareasAPI.map(adaptarTarea));
-    } catch (error) {
+    } catch {
       setTasks([]);
-
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : 'No se pudieron cargar las tareas.',
+        'No pudimos cargar tus tareas. Comprueba tu conexión e inténtalo nuevamente.',
       );
     } finally {
       setLoading(false);
@@ -278,12 +296,10 @@ export default function TasksScreen() {
           item.id === id ? adaptarTarea(actualizada) : item,
         ),
       );
-    } catch (error) {
+    } catch {
       Alert.alert(
         'No se pudo actualizar',
-        error instanceof Error
-          ? error.message
-          : 'Inténtalo nuevamente.',
+        'No se pudieron guardar los cambios. Comprueba tu conexión e inténtalo nuevamente.',
       );
     } finally {
       setBusyTaskId(null);
@@ -315,12 +331,10 @@ export default function TasksScreen() {
               setTasks((current) =>
                 current.filter((task) => task.id !== id),
               );
-            } catch (error) {
+            } catch {
               Alert.alert(
                 'No se pudo eliminar',
-                error instanceof Error
-                  ? error.message
-                  : 'Inténtalo nuevamente.',
+                'No se pudo eliminar la tarea. Comprueba tu conexión e inténtalo nuevamente.',
               );
             } finally {
               setBusyTaskId(null);
@@ -341,6 +355,7 @@ export default function TasksScreen() {
     setNewPriority('media');
     setNewImageUri(null);
     setFieldErrors({});
+    setShowTimePicker(false);
     setModalVisible(true);
   }
 
@@ -358,6 +373,7 @@ export default function TasksScreen() {
     setNewPriority(task.priority ?? 'media');
     setNewImageUri(task.imageUrl || null);
     setFieldErrors({});
+    setShowTimePicker(false);
     setModalVisible(true);
   }
 
@@ -471,12 +487,11 @@ export default function TasksScreen() {
       setModalVisible(false);
       setEditingTaskId(null);
       setFieldErrors({});
-    } catch (error) {
+      setShowTimePicker(false);
+    } catch {
       Alert.alert(
         'No se pudo guardar',
-        error instanceof Error
-          ? error.message
-          : 'Revisa los datos y tu conexión.',
+        'No se pudieron guardar los cambios. Comprueba tu conexión e inténtalo nuevamente. Si agregaste una fotografía, verifica también tu conexión e inténtalo de nuevo.',
       );
     } finally {
       setSaving(false);
@@ -771,6 +786,7 @@ export default function TasksScreen() {
         animationType="slide"
         onRequestClose={() => {
           if (!saving) {
+            setShowTimePicker(false);
             setModalVisible(false);
           }
         }}
@@ -938,21 +954,78 @@ export default function TasksScreen() {
               ) : null}
 
               <Text style={styles.inputLabel}>Hora</Text>
-              <TextInput
+
+              <Pressable
                 style={[
                   styles.input,
+                  styles.timePickerButton,
                   fieldErrors.time && styles.inputError,
                 ]}
-                placeholder="HH:MM"
-                placeholderTextColor={colors.textSecondary}
-                value={newTime}
-                onChangeText={(value) => {
-                  setNewTime(value);
-                  clearTaskError('time');
+                onPress={() => {
+                  if (!saving) {
+                    setShowTimePicker(true);
+                  }
                 }}
-                editable={!saving}
-                maxLength={5}
-              />
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Seleccionar hora de entrega. Hora actual: ${newTime || 'Sin seleccionar'}`}
+              >
+                <Text
+                  style={[
+                    styles.timePickerText,
+                    !newTime && styles.timePickerPlaceholder,
+                  ]}
+                >
+                  {newTime || 'Seleccionar hora'}
+                </Text>
+
+                <Feather
+                  name="clock"
+                  size={20}
+                  color={colors.primary}
+                />
+              </Pressable>
+
+              {showTimePicker && (
+                <>
+                  <DateTimePicker
+                    value={obtenerFechaHora(newTime)}
+                    mode="time"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    is24Hour
+                    onChange={(event, selectedDate) => {
+                      if (Platform.OS === 'android') {
+                        setShowTimePicker(false);
+                      }
+
+                      if (event.type === 'set' && selectedDate) {
+                        const hours = String(
+                          selectedDate.getHours(),
+                        ).padStart(2, '0');
+
+                        const minutes = String(
+                          selectedDate.getMinutes(),
+                        ).padStart(2, '0');
+
+                        setNewTime(`${hours}:${minutes}`);
+                        clearTaskError('time');
+                      }
+                    }}
+                  />
+
+                  {Platform.OS === 'ios' && (
+                    <Pressable
+                      style={styles.timePickerDone}
+                      onPress={() => setShowTimePicker(false)}
+                    >
+                      <Text style={styles.timePickerDoneText}>
+                        Listo
+                      </Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+
               {fieldErrors.time ? (
                 <Text style={styles.inputErrorText}>
                   {fieldErrors.time}
@@ -981,7 +1054,10 @@ export default function TasksScreen() {
 
               <Pressable
                 style={styles.cancelButton}
-                onPress={() => setModalVisible(false)}
+                onPress={() => {
+                  setShowTimePicker(false);
+                  setModalVisible(false);
+                }}
                 disabled={saving}
               >
                 <Text style={styles.cancelButtonText}>Cancelar</Text>
@@ -1336,6 +1412,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.overdueText,
     marginTop: 5,
+  },
+  timePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  timePickerText: {
+    fontFamily: 'Fredoka',
+    fontSize: 15,
+    color: colors.text,
+  },
+  timePickerPlaceholder: {
+    color: colors.textSecondary,
+  },
+  timePickerDone: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.backgroundSelected,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  timePickerDoneText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 15,
+    color: colors.primary,
   },
   imagePickerButton: {
     minHeight: 48,
