@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
+import { iniciarSesion } from '@/services/auth';
 
 const colors = Colors.light;
 
@@ -24,14 +24,63 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [cargando, setCargando] = useState(false);
 
-  const handleLogin = () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert('Campos incompletos', 'Ingresa tu correo y contraseña.');
+  const [errores, setErrores] = useState({
+    email: '',
+    password: '',
+  });
+
+  const [errorGeneral, setErrorGeneral] = useState('');
+
+  const validarFormulario = () => {
+    const nuevosErrores = {
+      email: '',
+      password: '',
+    };
+
+    const correo = email.trim();
+
+    if (!correo) {
+      nuevosErrores.email = 'Ingresa tu correo electrónico.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+      nuevosErrores.email = 'Ingresa un correo electrónico válido.';
+    }
+
+    if (!password.trim()) {
+      nuevosErrores.password = 'Ingresa tu contraseña.';
+    }
+
+    setErrores(nuevosErrores);
+
+    return !nuevosErrores.email && !nuevosErrores.password;
+  };
+
+  const handleLogin = async () => {
+    setErrorGeneral('');
+
+    if (!validarFormulario()) {
       return;
     }
 
-    router.replace('/(tabs)');
+    try {
+      setCargando(true);
+
+      await iniciarSesion({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+
+      router.replace('/(tabs)');
+    } catch (error) {
+      setErrorGeneral(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo iniciar sesión. Inténtalo nuevamente.'
+      );
+    } finally {
+      setCargando(false);
+    }
   };
 
   return (
@@ -66,27 +115,58 @@ export default function LoginScreen() {
             </Text>
 
             <Text style={styles.label}>Correo electrónico</Text>
+
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                errores.email ? styles.inputError : null,
+              ]}
               placeholder="ejemplo@universidad.cl"
               placeholderTextColor={colors.textSecondary}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoCorrect={false}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(texto) => {
+                setEmail(texto);
+                setErrores((actuales) => ({
+                  ...actuales,
+                  email: '',
+                }));
+                setErrorGeneral('');
+              }}
               accessibilityLabel="Correo electrónico"
+              editable={!cargando}
             />
 
+            {errores.email ? (
+              <Text style={styles.errorText}>{errores.email}</Text>
+            ) : null}
+
             <Text style={styles.label}>Contraseña</Text>
-            <View style={styles.passwordContainer}>
+
+            <View
+              style={[
+                styles.passwordContainer,
+                errores.password ? styles.inputError : null,
+              ]}
+            >
               <TextInput
                 style={styles.passwordInput}
                 placeholder="Ingresa tu contraseña"
                 placeholderTextColor={colors.textSecondary}
                 secureTextEntry={!showPassword}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(texto) => {
+                  setPassword(texto);
+                  setErrores((actuales) => ({
+                    ...actuales,
+                    password: '',
+                  }));
+                  setErrorGeneral('');
+                }}
                 accessibilityLabel="Contraseña"
+                editable={!cargando}
               />
 
               <Pressable
@@ -103,12 +183,28 @@ export default function LoginScreen() {
               </Pressable>
             </View>
 
+            {errores.password ? (
+              <Text style={styles.errorText}>{errores.password}</Text>
+            ) : null}
+
+            {errorGeneral ? (
+              <Text style={styles.generalError}>
+                {errorGeneral}
+              </Text>
+            ) : null}
+
             <Pressable
-              style={styles.primaryButton}
+              style={[
+                styles.primaryButton,
+                cargando ? styles.buttonDisabled : null,
+              ]}
               onPress={handleLogin}
+              disabled={cargando}
               accessibilityRole="button"
             >
-              <Text style={styles.primaryButtonText}>Iniciar sesión</Text>
+              <Text style={styles.primaryButtonText}>
+                {cargando ? 'Iniciando sesión...' : 'Iniciar sesión'}
+              </Text>
             </Pressable>
 
             <View style={styles.registerContainer}>
@@ -116,7 +212,10 @@ export default function LoginScreen() {
                 ¿No tienes una cuenta?
               </Text>
 
-              <Pressable onPress={() => router.push('/registro')}>
+              <Pressable
+                onPress={() => router.push('/registro')}
+                disabled={cargando}
+              >
                 <Text style={styles.registerLink}> Regístrate</Text>
               </Pressable>
             </View>
@@ -194,6 +293,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
+  inputError: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
+  },
+  errorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: '#DC2626',
+    marginTop: 5,
+  },
+  generalError: {
+    fontFamily: 'Fredoka',
+    fontSize: 13,
+    color: '#DC2626',
+    marginTop: 16,
+    textAlign: 'center',
+  },
   passwordContainer: {
     height: 52,
     flexDirection: 'row',
@@ -230,6 +346,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 28,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   primaryButtonText: {
     fontFamily: 'FredokaMedium',

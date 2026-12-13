@@ -1,6 +1,5 @@
+import { solicitarAPI } from '@/services/api';
 import { File } from 'expo-file-system';
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 export type Tarea = {
   _id: string;
@@ -15,45 +14,61 @@ export type Tarea = {
 
 type DatosTarea = Omit<Tarea, '_id'>;
 
-const obtenerURL = () => {
-  if (!API_URL) {
-    throw new Error(
-      'Falta configurar EXPO_PUBLIC_API_URL en el archivo .env'
-    );
-  }
-
-  return API_URL;
+// Consultar todas las tareas del usuario autenticado.
+export const obtenerTareas = async (): Promise<Tarea[]> => {
+  return solicitarAPI<Tarea[]>('/api/tareas');
 };
 
-async function solicitar<T>(
-  ruta: string,
-  metodo: string = 'GET',
-  datos?: Partial<DatosTarea>
-): Promise<T> {
-  const respuesta = await fetch(`${obtenerURL()}${ruta}`, {
-    method: metodo,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: datos ? JSON.stringify(datos) : undefined,
-  });
+// Crear una tarea.
+export const crearTarea = async (
+  datos: DatosTarea
+): Promise<Tarea> => {
+  const resultado = await solicitarAPI<{ tarea: Tarea }>(
+    '/api/tareas',
+    {
+      metodo: 'POST',
+      datos,
+    }
+  );
 
-  const resultado = await respuesta.json();
+  return resultado.tarea;
+};
 
-  if (!respuesta.ok) {
-    throw new Error(
-      resultado.message || 'No se pudo completar la solicitud'
-    );
-  }
+// Actualizar una tarea.
+export const actualizarTarea = async (
+  id: string,
+  datos: Partial<DatosTarea>
+): Promise<Tarea> => {
+  const resultado = await solicitarAPI<{ tarea: Tarea }>(
+    `/api/tareas/${id}`,
+    {
+      metodo: 'PUT',
+      datos,
+    }
+  );
 
-  return resultado as T;
-}
+  return resultado.tarea;
+};
+
+// Eliminar una tarea.
+export const eliminarTarea = async (
+  id: string
+): Promise<void> => {
+  await solicitarAPI<{ message: string }>(
+    `/api/tareas/${id}`,
+    {
+      metodo: 'DELETE',
+    }
+  );
+};
 
 /**
  * Envía una fotografía del dispositivo a la API.
- * La API la almacena en Cloudinary y devuelve una URL HTTPS permanente.
+ * El backend la almacena en Cloudinary y devuelve una URL HTTPS.
  */
-export const subirImagenTarea = async (uri: string): Promise<string> => {
+export const subirImagenTarea = async (
+  uri: string
+): Promise<string> => {
   const nombreArchivo = uri.split('/').pop() || 'fotografia.jpg';
 
   const archivo = new File(uri);
@@ -61,62 +76,20 @@ export const subirImagenTarea = async (uri: string): Promise<string> => {
 
   formulario.append('imagen', archivo, nombreArchivo);
 
-  const respuesta = await fetch(`${obtenerURL()}/api/tareas/imagen`, {
-    method: 'POST',
-    body: formulario,
-  });
-
-  const resultado = await respuesta.json();
-
-  if (!respuesta.ok) {
-    throw new Error(
-      resultado.message || 'No se pudo subir la fotografía'
-    );
-  }
+  const resultado = await solicitarAPI<{ imageUrl: string }>(
+    '/api/tareas/imagen',
+    {
+      metodo: 'POST',
+      datos: formulario,
+      formulario: true,
+    }
+  );
 
   if (!resultado.imageUrl) {
     throw new Error(
-      'Cloudinary no devolvió la dirección de la fotografía'
+      'Cloudinary no devolvió la dirección de la fotografía.'
     );
   }
 
-  return resultado.imageUrl as string;
-};
-
-export const obtenerTareas = async (): Promise<Tarea[]> => {
-  return solicitar<Tarea[]>('/api/tareas');
-};
-
-export const crearTarea = async (
-  datos: DatosTarea
-): Promise<Tarea> => {
-  const resultado = await solicitar<{ tarea: Tarea }>(
-    '/api/tareas',
-    'POST',
-    datos
-  );
-
-  return resultado.tarea;
-};
-
-export const actualizarTarea = async (
-  id: string,
-  datos: Partial<DatosTarea>
-): Promise<Tarea> => {
-  const resultado = await solicitar<{ tarea: Tarea }>(
-    `/api/tareas/${id}`,
-    'PUT',
-    datos
-  );
-
-  return resultado.tarea;
-};
-
-export const eliminarTarea = async (
-  id: string
-): Promise<void> => {
-  await solicitar<{ message: string }>(
-    `/api/tareas/${id}`,
-    'DELETE'
-  );
+  return resultado.imageUrl;
 };

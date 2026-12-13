@@ -1,5 +1,7 @@
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -10,11 +12,42 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
+import { obtenerPerfil } from '@/services/auth';
+import {
+  eliminarSesion,
+  UsuarioSesion,
+} from '@/storage/appStorage';
 
 const colors = Colors.light;
 
 export default function ProfileScreen() {
   const router = useRouter();
+
+  const [usuario, setUsuario] = useState<UsuarioSesion | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    cargarPerfil();
+  }, []);
+
+  const cargarPerfil = async () => {
+    try {
+      setCargando(true);
+      setError('');
+
+      const datosUsuario = await obtenerPerfil();
+      setUsuario(datosUsuario);
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo cargar tu información.'
+      );
+    } finally {
+      setCargando(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -28,7 +61,17 @@ export default function ProfileScreen() {
         {
           text: 'Cerrar sesión',
           style: 'destructive',
-          onPress: () => router.replace('/login'),
+          onPress: async () => {
+            try {
+              await eliminarSesion();
+              router.replace('/login');
+            } catch {
+              Alert.alert(
+                'Error',
+                'No se pudo cerrar la sesión. Inténtalo nuevamente.'
+              );
+            }
+          },
         },
       ]
     );
@@ -59,8 +102,20 @@ export default function ProfileScreen() {
             <Text style={styles.avatarText}>♙</Text>
           </View>
 
-          <Text style={styles.name}>Estudiante</Text>
-          <Text style={styles.role}>Cuenta UnivAgenda</Text>
+          {cargando ? (
+            <ActivityIndicator
+              size="small"
+              color={colors.primary}
+              style={styles.loading}
+            />
+          ) : (
+            <>
+              <Text style={styles.name}>
+                {usuario?.name || 'Usuario'}
+              </Text>
+              <Text style={styles.role}>Cuenta UnivAgenda</Text>
+            </>
+          )}
         </View>
 
         <Text style={styles.sectionTitle}>Mi cuenta</Text>
@@ -68,23 +123,44 @@ export default function ProfileScreen() {
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Nombre</Text>
-            <Text style={styles.infoValue}>No configurado</Text>
+            <Text style={styles.infoValue}>
+              {cargando
+                ? 'Cargando...'
+                : usuario?.name || 'No disponible'}
+            </Text>
           </View>
 
           <View style={styles.separator} />
 
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Correo</Text>
-            <Text style={styles.infoValue}>No configurado</Text>
+            <Text style={styles.infoValue}>
+              {cargando
+                ? 'Cargando...'
+                : usuario?.email || 'No disponible'}
+            </Text>
           </View>
         </View>
+
+        {error ? (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+
+            <Pressable
+              onPress={cargarPerfil}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryText}>Reintentar</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <Text style={styles.sectionTitle}>Preferencias</Text>
 
         <View style={styles.infoCard}>
           <Pressable
             style={styles.option}
-            onPress={() => alert('Próximamente: notificaciones')}
+            onPress={() => Alert.alert('Próximamente', 'Notificaciones')}
           >
             <Text style={styles.optionText}>Notificaciones</Text>
             <Text style={styles.arrow}>›</Text>
@@ -94,7 +170,7 @@ export default function ProfileScreen() {
 
           <Pressable
             style={styles.option}
-            onPress={() => alert('Próximamente: configuración')}
+            onPress={() => Alert.alert('Próximamente', 'Configuración')}
           >
             <Text style={styles.optionText}>Configuración</Text>
             <Text style={styles.arrow}>›</Text>
@@ -170,11 +246,15 @@ const styles = StyleSheet.create({
     fontSize: 42,
     color: colors.primary,
   },
+  loading: {
+    marginTop: 18,
+  },
   name: {
     fontFamily: 'FredokaSemiBold',
     fontSize: 20,
     color: colors.text,
     marginTop: 12,
+    textAlign: 'center',
   },
   role: {
     fontFamily: 'Fredoka',
@@ -214,6 +294,30 @@ const styles = StyleSheet.create({
   separator: {
     height: 1,
     backgroundColor: colors.border,
+  },
+  errorContainer: {
+    backgroundColor: colors.backgroundElement,
+    borderWidth: 1,
+    borderColor: '#DC2626',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 24,
+  },
+  errorText: {
+    fontFamily: 'Fredoka',
+    fontSize: 13,
+    color: '#DC2626',
+    textAlign: 'center',
+  },
+  retryButton: {
+    alignSelf: 'center',
+    padding: 10,
+    marginTop: 4,
+  },
+  retryText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.primary,
   },
   option: {
     minHeight: 56,

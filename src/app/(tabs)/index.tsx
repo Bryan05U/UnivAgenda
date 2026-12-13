@@ -15,6 +15,7 @@ import {
   obtenerAsignaturas,
   type Asignatura,
 } from '@/services/asignaturas';
+import { obtenerUsuarioSesion } from '@/services/auth';
 import {
   obtenerEventos,
   type EstadoEvento,
@@ -127,12 +128,42 @@ function formatearFecha(fecha: string): string {
 export default function HomeScreen() {
   const router = useRouter();
 
+  const [nombreUsuario, setNombreUsuario] = useState('estudiante');
+
   const [tasks, setTasks] = useState<Tarea[]>([]);
   const [subjects, setSubjects] = useState<Asignatura[]>([]);
   const [events, setEvents] = useState<Evento[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Cargar el nombre del usuario autenticado.
+  useFocusEffect(
+    useCallback(() => {
+      let activo = true;
+
+      const cargarUsuario = async () => {
+        try {
+          const usuario = await obtenerUsuarioSesion();
+
+          if (activo && usuario) {
+            setNombreUsuario(usuario.name.split(' ')[0]);
+          }
+        } catch (error) {
+          console.error(
+            'Error al cargar el nombre del usuario:',
+            error
+          );
+        }
+      };
+
+      cargarUsuario();
+
+      return () => {
+        activo = false;
+      };
+    }, [])
+  );
 
   const loadHomeData = useCallback(async () => {
     setLoading(true);
@@ -216,7 +247,7 @@ export default function HomeScreen() {
           <View style={styles.headerTop}>
             <View style={styles.headerText}>
               <Text style={styles.greeting}>
-                ¡Hola, estudiante!
+                ¡Hola, {nombreUsuario}!
               </Text>
               <Text style={styles.subtitle}>
                 Organiza tu semana universitaria.

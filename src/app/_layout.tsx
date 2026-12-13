@@ -1,13 +1,21 @@
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { obtenerToken } from '@/storage/appStorage';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const router = useRouter();
+  const segments = useSegments();
+  const segmentoPrincipal = segments[0];
+
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [fontsLoaded, fontError] = useFonts({
     Fredoka: require('@/assets/fonts/Fredoka-Regular.ttf'),
     FredokaMedium: require('@/assets/fonts/Fredoka-Medium.ttf'),
@@ -15,7 +23,51 @@ export default function RootLayout() {
     FredokaBold: require('@/assets/fonts/Fredoka-Bold.ttf'),
   });
 
-  if (!fontsLoaded && !fontError) {
+  useEffect(() => {
+    if (!fontsLoaded && !fontError) {
+      return;
+    }
+
+    let activo = true;
+
+    const comprobarSesion = async () => {
+      try {
+        const token = await obtenerToken();
+
+        if (!activo) {
+          return;
+        }
+
+        const estaEnAutenticacion =
+          segmentoPrincipal === 'login' ||
+          segmentoPrincipal === 'registro';
+
+        if (token && estaEnAutenticacion) {
+          router.replace('/(tabs)');
+        } else if (!token && !estaEnAutenticacion && segmentoPrincipal) {
+          router.replace('/login');
+        }
+      } catch (error) {
+        console.error('Error al comprobar la sesión:', error);
+
+        if (activo && segmentoPrincipal !== 'login' && segmentoPrincipal !== 'registro') {
+          router.replace('/login');
+        }
+      } finally {
+        if (activo) {
+          setAuthChecked(true);
+        }
+      }
+    };
+
+    comprobarSesion();
+
+    return () => {
+      activo = false;
+    };
+  }, [fontsLoaded, fontError, segmentoPrincipal, router]);
+
+  if ((!fontsLoaded && !fontError) || !authChecked) {
     return null;
   }
 

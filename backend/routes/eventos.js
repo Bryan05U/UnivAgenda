@@ -1,8 +1,11 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import verificarToken from '../middleware/auth.js';
 import Evento from '../models/evento.js';
 
 const router = express.Router();
+
+router.use(verificarToken);
 
 const camposPermitidos = [
   'title',
@@ -38,23 +41,27 @@ const validarCampos = (body) => {
   return null;
 };
 
-// Obtener todos los eventos, ordenados por fecha y hora.
+// GET: obtener todos los eventos del usuario.
 router.get('/', async (req, res) => {
   try {
-    const eventos = await Evento.find().sort({
+    const eventos = await Evento.find({
+      userId: req.user.id,
+    }).sort({
       date: 1,
       time: 1,
     });
 
     res.json(eventos);
   } catch (error) {
+    console.error('Error al consultar eventos:', error.message);
+
     res.status(500).json({
       message: 'No se pudieron obtener los eventos',
     });
   }
 });
 
-// Obtener un evento por su ID.
+// GET: obtener un evento por ID.
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -63,7 +70,10 @@ router.get('/:id', async (req, res) => {
       });
     }
 
-    const evento = await Evento.findById(req.params.id);
+    const evento = await Evento.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!evento) {
       return res.status(404).json({
@@ -73,13 +83,15 @@ router.get('/:id', async (req, res) => {
 
     res.json(evento);
   } catch (error) {
+    console.error('Error al consultar evento:', error.message);
+
     res.status(500).json({
       message: 'No se pudo obtener el evento',
     });
   }
 });
 
-// Crear un evento.
+// POST: crear un evento.
 router.post('/', async (req, res) => {
   try {
     const errorCampos = validarCampos(req.body);
@@ -90,20 +102,29 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const evento = await Evento.create(req.body);
+    const evento = await Evento.create({
+      ...req.body,
+      userId: req.user.id,
+    });
 
     res.status(201).json({
       message: 'Evento creado correctamente',
       evento,
     });
   } catch (error) {
-    if (error.name === 'ValidationError' || error.name === 'CastError') {
+    if (
+      error.name === 'ValidationError' ||
+      error.name === 'CastError'
+    ) {
       return res.status(400).json({
-        message: error.message,
+        message: 'Los datos del evento no son válidos',
+        errors: error.errors
+          ? Object.values(error.errors).map((item) => item.message)
+          : [error.message],
       });
     }
 
-    console.error('Error al crear evento:', error);
+    console.error('Error al crear evento:', error.message);
 
     res.status(500).json({
       message: 'No se pudo crear el evento',
@@ -111,7 +132,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// Actualizar un evento.
+// PUT: actualizar un evento del usuario.
 router.put('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -128,7 +149,10 @@ router.put('/:id', async (req, res) => {
       });
     }
 
-    const evento = await Evento.findById(req.params.id);
+    const evento = await Evento.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!evento) {
       return res.status(404).json({
@@ -145,13 +169,19 @@ router.put('/:id', async (req, res) => {
       evento,
     });
   } catch (error) {
-    if (error.name === 'ValidationError' || error.name === 'CastError') {
+    if (
+      error.name === 'ValidationError' ||
+      error.name === 'CastError'
+    ) {
       return res.status(400).json({
-        message: error.message,
+        message: 'Los datos enviados no son válidos',
+        errors: error.errors
+          ? Object.values(error.errors).map((item) => item.message)
+          : [error.message],
       });
     }
 
-    console.error('Error al actualizar evento:', error);
+    console.error('Error al actualizar evento:', error.message);
 
     res.status(500).json({
       message: 'No se pudo actualizar el evento',
@@ -159,7 +189,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// Eliminar un evento.
+// DELETE: eliminar un evento del usuario.
 router.delete('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -168,9 +198,10 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    const evento = await Evento.findByIdAndDelete(
-      req.params.id
-    );
+    const evento = await Evento.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!evento) {
       return res.status(404).json({
@@ -182,6 +213,8 @@ router.delete('/:id', async (req, res) => {
       message: 'Evento eliminado correctamente',
     });
   } catch (error) {
+    console.error('Error al eliminar evento:', error.message);
+
     res.status(500).json({
       message: 'No se pudo eliminar el evento',
     });

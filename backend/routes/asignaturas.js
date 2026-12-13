@@ -1,8 +1,11 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import verificarToken from '../middleware/auth.js';
 import Asignatura from '../models/asignatura.js';
 
 const router = express.Router();
+
+router.use(verificarToken);
 
 const camposPermitidos = [
   'name',
@@ -35,19 +38,24 @@ const validarCampos = (body) => {
   return null;
 };
 
-// GET: consultar todas las asignaturas
+// GET: consultar todas las asignaturas del usuario.
 router.get('/', async (req, res) => {
   try {
-    const asignaturas = await Asignatura.find().sort({ name: 1 });
+    const asignaturas = await Asignatura.find({
+      userId: req.user.id,
+    }).sort({ name: 1 });
+
     res.json(asignaturas);
   } catch (error) {
+    console.error('Error al consultar asignaturas:', error.message);
+
     res.status(500).json({
       message: 'Error al consultar las asignaturas',
     });
   }
 });
 
-// GET: consultar una asignatura por ID
+// GET: consultar una asignatura por ID.
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -56,7 +64,10 @@ router.get('/:id', async (req, res) => {
       });
     }
 
-    const asignatura = await Asignatura.findById(req.params.id);
+    const asignatura = await Asignatura.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!asignatura) {
       return res.status(404).json({
@@ -66,13 +77,15 @@ router.get('/:id', async (req, res) => {
 
     res.json(asignatura);
   } catch (error) {
+    console.error('Error al consultar asignatura:', error.message);
+
     res.status(500).json({
       message: 'Error al consultar la asignatura',
     });
   }
 });
 
-// POST: registrar una asignatura
+// POST: registrar una asignatura.
 router.post('/', async (req, res) => {
   try {
     const errorCampos = validarCampos(req.body);
@@ -83,7 +96,11 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const asignatura = new Asignatura(req.body);
+    const asignatura = new Asignatura({
+      ...req.body,
+      userId: req.user.id,
+    });
+
     const nuevaAsignatura = await asignatura.save();
 
     res.status(201).json({
@@ -109,13 +126,15 @@ router.post('/', async (req, res) => {
       });
     }
 
+    console.error('Error al registrar asignatura:', error.message);
+
     res.status(500).json({
       message: 'Error al registrar la asignatura',
     });
   }
 });
 
-// PUT: actualizar una asignatura
+// PUT: actualizar una asignatura del usuario.
 router.put('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -132,7 +151,10 @@ router.put('/:id', async (req, res) => {
       });
     }
 
-    const asignatura = await Asignatura.findById(req.params.id);
+    const asignatura = await Asignatura.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!asignatura) {
       return res.status(404).json({
@@ -167,13 +189,15 @@ router.put('/:id', async (req, res) => {
       });
     }
 
+    console.error('Error al actualizar asignatura:', error.message);
+
     res.status(500).json({
       message: 'Error al actualizar la asignatura',
     });
   }
 });
 
-// DELETE: eliminar una asignatura
+// DELETE: eliminar una asignatura del usuario.
 router.delete('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -182,7 +206,10 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    const asignatura = await Asignatura.findByIdAndDelete(req.params.id);
+    const asignatura = await Asignatura.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!asignatura) {
       return res.status(404).json({
@@ -194,6 +221,8 @@ router.delete('/:id', async (req, res) => {
       message: 'Asignatura eliminada correctamente',
     });
   } catch (error) {
+    console.error('Error al eliminar asignatura:', error.message);
+
     res.status(500).json({
       message: 'Error al eliminar la asignatura',
     });
