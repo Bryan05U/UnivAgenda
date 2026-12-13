@@ -15,6 +15,7 @@ const camposPermitidos = [
   'details',
   'dueDate',
   'dueTime',
+  'priority',
   'completed',
   'imageUrl',
 ];
@@ -92,7 +93,6 @@ const obtenerPublicId = (imageUrl) => {
 
     const rutaImagen = partes.slice(indiceUpload + 1);
 
-    // Elimina la versión de Cloudinary, si existe.
     if (/^v\d+$/.test(rutaImagen[0] || '')) {
       rutaImagen.shift();
     }
@@ -101,7 +101,6 @@ const obtenerPublicId = (imageUrl) => {
       return null;
     }
 
-    // El public_id no incluye la extensión del archivo.
     const ultimoIndice = rutaImagen.length - 1;
 
     rutaImagen[ultimoIndice] = rutaImagen[ultimoIndice].replace(
@@ -180,7 +179,7 @@ const eliminarImagenSiNoSeUtiliza = async (
 // GET: consultar todas las tareas.
 router.get('/', async (req, res) => {
   try {
-    const { completed, subject } = req.query;
+    const { completed, subject, priority } = req.query;
     const filter = {
       userId: req.user.id,
     };
@@ -197,6 +196,16 @@ router.get('/', async (req, res) => {
 
     if (subject) {
       filter.subject = subject;
+    }
+
+    if (priority !== undefined) {
+      if (!['baja', 'media', 'alta'].includes(priority)) {
+        return res.status(400).json({
+          message: 'La prioridad debe ser baja, media o alta',
+        });
+      }
+
+      filter.priority = priority;
     }
 
     const tareas = await Tarea.find(filter).sort({ dueDate: 1 });
@@ -241,8 +250,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-
- // POST: subir fotografía a Cloudinary.
+// POST: subir fotografía a Cloudinary.
 router.post('/imagen', (req, res) => {
   upload.single('imagen')(req, res, async (error) => {
     if (error) {
@@ -286,6 +294,7 @@ router.post('/', async (req, res) => {
       ...req.body,
       userId: req.user.id,
     });
+
     const nuevaTarea = await tarea.save();
 
     res.status(201).json({
@@ -347,7 +356,6 @@ router.put('/:id', async (req, res) => {
 
     const tareaActualizada = await tarea.save();
 
-    // Si se quitó o reemplazó la imagen, intenta eliminar la anterior.
     if (
       imagenAnterior &&
       imagenAnterior !== tareaActualizada.imageUrl
@@ -403,7 +411,6 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    // Elimina la imagen solamente si ninguna otra tarea la utiliza.
     if (tarea.imageUrl) {
       await eliminarImagenSiNoSeUtiliza(
         tarea.imageUrl,

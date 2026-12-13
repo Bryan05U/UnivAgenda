@@ -1,6 +1,8 @@
 import { solicitarAPI } from '@/services/api';
 import { File } from 'expo-file-system';
 
+export type Prioridad = 'baja' | 'media' | 'alta';
+
 export type Tarea = {
   _id: string;
   title: string;
@@ -8,6 +10,7 @@ export type Tarea = {
   details: string;
   dueDate: string;
   dueTime: string;
+  priority?: Prioridad;
   completed: boolean;
   imageUrl?: string | null;
 };

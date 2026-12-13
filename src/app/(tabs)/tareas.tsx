@@ -25,6 +25,7 @@ import {
   eliminarTarea,
   obtenerTareas,
   subirImagenTarea,
+  type Prioridad,
   type Tarea,
 } from '@/services/tareas';
 import { loadData, StorageKeys } from '@/storage/appStorage';
@@ -38,6 +39,7 @@ type Task = {
   details: string;
   dueDate: string;
   dueTime: string;
+  priority: Prioridad;
   completed: boolean;
   imageUrl?: string | null;
 };
@@ -56,6 +58,7 @@ const initialTasks: Task[] = [
     details: 'Preparar informe de laboratorio.',
     dueDate: '24/11/2026',
     dueTime: '10:00',
+    priority: 'media',
     completed: false,
   },
   {
@@ -65,6 +68,7 @@ const initialTasks: Task[] = [
     details: 'Resolver ejercicios del capítulo 4.',
     dueDate: '26/11/2026',
     dueTime: '08:30',
+    priority: 'media',
     completed: false,
   },
   {
@@ -74,6 +78,7 @@ const initialTasks: Task[] = [
     details: 'Repasar contenidos para la clase.',
     dueDate: '27/11/2026',
     dueTime: '14:00',
+    priority: 'media',
     completed: true,
   },
 ];
@@ -126,6 +131,7 @@ function adaptarTarea(tarea: Tarea): Task {
     details: tarea.details || '',
     dueDate: convertirFechaPantalla(tarea.dueDate),
     dueTime: tarea.dueTime,
+    priority: tarea.priority ?? 'media',
     completed: tarea.completed,
     imageUrl: tarea.imageUrl || null,
   };
@@ -138,6 +144,7 @@ function prepararTareaAPI(task: Task) {
     details: task.details,
     dueDate: convertirFechaAPI(task.dueDate),
     dueTime: task.dueTime,
+    priority: task.priority ?? 'media',
     completed: task.completed,
     imageUrl: task.imageUrl || null,
   };
@@ -160,6 +167,7 @@ export default function TasksScreen() {
   const [newDetails, setNewDetails] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [newPriority, setNewPriority] = useState<Prioridad>('media');
   const [newImageUri, setNewImageUri] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<TaskErrors>({});
@@ -332,6 +340,7 @@ export default function TasksScreen() {
     setNewDetails('');
     setNewDate('');
     setNewTime('');
+    setNewPriority('media');
     setNewImageUri(null);
     setFieldErrors({});
     setModalVisible(true);
@@ -348,6 +357,7 @@ export default function TasksScreen() {
     setNewDetails(task.details);
     setNewDate(task.dueDate);
     setNewTime(task.dueTime);
+    setNewPriority(task.priority ?? 'media');
     setNewImageUri(task.imageUrl || null);
     setFieldErrors({});
     setModalVisible(true);
@@ -413,6 +423,7 @@ export default function TasksScreen() {
         details: newDetails.trim(),
         dueDate: convertirFechaAPI(newDate.trim()),
         dueTime: newTime.trim(),
+        priority: newPriority,
         completed: false,
         imageUrl,
       };
@@ -596,6 +607,30 @@ export default function TasksScreen() {
                   </Text>
 
                   <Text style={styles.taskSubject}>{item.subject}</Text>
+
+                  <View
+                    style={[
+                      styles.priorityBadge,
+                      item.priority === 'alta'
+                        ? styles.highPriorityBadge
+                        : item.priority === 'baja'
+                          ? styles.lowPriorityBadge
+                          : styles.mediumPriorityBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.priorityBadgeText,
+                        item.priority === 'alta'
+                          ? styles.highPriorityText
+                          : item.priority === 'baja'
+                            ? styles.lowPriorityText
+                            : styles.mediumPriorityText,
+                      ]}
+                    >
+                      Prioridad {item.priority ?? 'media'}
+                    </Text>
+                  </View>
 
                   {item.details ? (
                     <Text style={styles.taskDetails}>
@@ -842,6 +877,33 @@ export default function TasksScreen() {
                 </View>
               ) : null}
 
+              <Text style={styles.inputLabel}>Prioridad</Text>
+              <View style={styles.priorityOptions}>
+                {(['baja', 'media', 'alta'] as Prioridad[]).map((priority) => (
+                  <Pressable
+                    key={priority}
+                    style={[
+                      styles.priorityOption,
+                      newPriority === priority && styles.priorityOptionSelected,
+                      saving && styles.disabledButton,
+                    ]}
+                    onPress={() => setNewPriority(priority)}
+                    disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: newPriority === priority }}
+                  >
+                    <Text
+                      style={[
+                        styles.priorityOptionText,
+                        newPriority === priority && styles.priorityOptionTextSelected,
+                      ]}
+                    >
+                      {priority.charAt(0).toUpperCase() + priority.slice(1)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
               <Text style={styles.inputLabel}>Fecha de entrega</Text>
               <TextInput
                 style={[
@@ -1070,6 +1132,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
   },
+  priorityBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 100,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginTop: 2,
+  },
+  lowPriorityBadge: {
+    backgroundColor: colors.backgroundSelected,
+  },
+  mediumPriorityBadge: {
+    backgroundColor: colors.pendingBackground,
+  },
+  highPriorityBadge: {
+    backgroundColor: colors.overdueBackground,
+  },
+  priorityBadgeText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 12,
+  },
+  lowPriorityText: {
+    color: colors.primary,
+  },
+  mediumPriorityText: {
+    color: colors.text,
+  },
+  highPriorityText: {
+    color: colors.overdueText,
+  },
   taskDetails: {
     fontFamily: 'Fredoka',
     fontSize: 14,
@@ -1278,6 +1369,33 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaMedium',
     fontSize: 13,
     color: colors.overdueText,
+  },
+  priorityOptions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  priorityOption: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  priorityOptionSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  priorityOptionText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  priorityOptionTextSelected: {
+    color: '#FFFFFF',
   },
   detailsInput: {
     minHeight: 90,

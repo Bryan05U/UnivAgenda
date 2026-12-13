@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 
 const tareaSchema = new mongoose.Schema(
-  
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -46,6 +45,15 @@ const tareaSchema = new mongoose.Schema(
       ],
     },
 
+    priority: {
+      type: String,
+      enum: {
+        values: ['baja', 'media', 'alta'],
+        message: 'La prioridad debe ser baja, media o alta',
+      },
+      default: 'media',
+    },
+
     completed: {
       type: Boolean,
       default: false,
@@ -65,6 +73,7 @@ const tareaSchema = new mongoose.Schema(
 // Índices para filtrar y ordenar tareas
 tareaSchema.index({ dueDate: 1 });
 tareaSchema.index({ completed: 1, dueDate: 1 });
+tareaSchema.index({ priority: 1 });
 
 const Tarea = mongoose.model('Tarea', tareaSchema);
 
