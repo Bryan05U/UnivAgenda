@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from 'expo-router';
@@ -187,7 +188,6 @@ export default function TasksScreen() {
 
   async function selectImage() {
     try {
-      // En iOS se solicita permiso para acceder a la fototeca.
       if (Platform.OS === 'ios') {
         const permission =
           await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -201,7 +201,6 @@ export default function TasksScreen() {
         }
       }
 
-      // En Android se abre directamente el selector del sistema.
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
@@ -227,7 +226,6 @@ export default function TasksScreen() {
 
       let tareasAPI = await obtenerTareas();
 
-      // Si MongoDB está vacío, recuperamos las tareas locales.
       if (tareasAPI.length === 0) {
         const tareasLocales = await loadData<Task[]>(
           StorageKeys.tasks,
@@ -405,8 +403,6 @@ export default function TasksScreen() {
     try {
       setSaving(true);
 
-      // Si la imagen aún está en el dispositivo, primero la subimos
-      // a Cloudinary. Si ya es una URL HTTPS, la reutilizamos.
       let imageUrl: string | null = null;
 
       if (newImageUri) {
@@ -683,8 +679,13 @@ export default function TasksScreen() {
                 disabled={busyTaskId !== null || saving}
                 accessibilityRole="button"
                 accessibilityLabel={`Editar ${item.title}`}
+                hitSlop={6}
               >
-                <Text style={styles.editButtonText}>Editar</Text>
+                <Feather
+                  name="edit-2"
+                  size={19}
+                  color={colors.primary}
+                />
               </Pressable>
 
               <Pressable
@@ -696,10 +697,20 @@ export default function TasksScreen() {
                 disabled={busyTaskId !== null || saving}
                 accessibilityRole="button"
                 accessibilityLabel={`Eliminar ${item.title}`}
+                hitSlop={6}
               >
-                <Text style={styles.deleteButtonText}>
-                  {busyTaskId === item.id ? 'Procesando...' : 'Eliminar'}
-                </Text>
+                {busyTaskId === item.id ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.overdueText}
+                  />
+                ) : (
+                  <Feather
+                    name="trash-2"
+                    size={19}
+                    color={colors.overdueText}
+                  />
+                )}
               </Pressable>
             </View>
           </View>
@@ -1204,36 +1215,26 @@ const styles = StyleSheet.create({
   },
   taskActions: {
     flexDirection: 'row',
+    justifyContent: 'flex-end',
     gap: 10,
   },
   editButton: {
-    flex: 1,
-    minHeight: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     backgroundColor: colors.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.primary,
-    textAlign: 'center',
-  },
   deleteButton: {
-    flex: 1,
-    minHeight: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.overdueBackground,
     backgroundColor: colors.overdueBackground,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  deleteButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.overdueText,
   },
   addButton: {
     minHeight: 52,

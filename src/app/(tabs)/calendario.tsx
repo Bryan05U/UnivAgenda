@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -186,6 +187,7 @@ export default function CalendarScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Evento | null>(null);
@@ -478,6 +480,8 @@ export default function CalendarScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              setDeletingId(event._id);
+
               await eliminarEvento(event._id);
 
               setCalendarEvents((current) =>
@@ -490,6 +494,8 @@ export default function CalendarScreen() {
                   ? err.message
                   : 'Inténtalo nuevamente.'
               );
+            } finally {
+              setDeletingId(null);
             }
           },
         },
@@ -683,6 +689,7 @@ export default function CalendarScreen() {
         ) : (
           selectedEvents.map((event) => {
             const statusStyle = getStatusStyle(event.status);
+            const deleting = deletingId === event._id;
 
             return (
               <View key={event._id} style={styles.eventCard}>
@@ -725,22 +732,17 @@ export default function CalendarScreen() {
                 <View style={styles.eventActions}>
                   <Pressable
                     style={({ pressed }) => [
-                      styles.editButton,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => openEditModal(event)}
-                  >
-                    <Text style={styles.editButtonText}>
-                      Editar actividad
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={({ pressed }) => [
                       styles.completeButton,
                       pressed && styles.pressed,
                     ]}
                     onPress={() => toggleEventStatus(event)}
+                    disabled={deletingId !== null || saving}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      event.status === 'Completada'
+                        ? 'Marcar como pendiente'
+                        : 'Marcar como completada'
+                    }
                   >
                     <Text style={styles.completeButtonText}>
                       {event.status === 'Completada'
@@ -749,17 +751,50 @@ export default function CalendarScreen() {
                     </Text>
                   </Pressable>
 
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.deleteButton,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => deleteEvent(event)}
-                  >
-                    <Text style={styles.deleteButtonText}>
-                      Eliminar
-                    </Text>
-                  </Pressable>
+                  <View style={styles.iconActions}>
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.editButton,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => openEditModal(event)}
+                      disabled={deletingId !== null || saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Editar ${event.title}`}
+                      hitSlop={6}
+                    >
+                      <Feather
+                        name="edit-2"
+                        size={19}
+                        color={colors.primary}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.deleteButton,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => deleteEvent(event)}
+                      disabled={deletingId !== null || saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Eliminar ${event.title}`}
+                      hitSlop={6}
+                    >
+                      {deleting ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.overdueText}
+                        />
+                      ) : (
+                        <Feather
+                          name="trash-2"
+                          size={19}
+                          color={colors.overdueText}
+                        />
+                      )}
+                    </Pressable>
+                  </View>
                 </View>
               </View>
             );
@@ -1232,19 +1267,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   eventActions: {
-    gap: 8,
-  },
-  editButton: {
-    minHeight: 46,
-    borderRadius: 10,
-    backgroundColor: colors.backgroundSelected,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.primary,
+    gap: 10,
   },
   completeButton: {
     minHeight: 46,
@@ -1258,17 +1281,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
   },
-  deleteButton: {
-    minHeight: 46,
+  iconActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  editButton: {
+    width: 42,
+    height: 42,
     borderRadius: 10,
-    backgroundColor: colors.overdueBackground,
+    backgroundColor: colors.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.overdueText,
+  deleteButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.overdueBackground,
+    backgroundColor: colors.overdueBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addButton: {
     minHeight: 52,

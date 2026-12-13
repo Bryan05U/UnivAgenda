@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -327,30 +328,44 @@ export default function AsignaturasScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.editButton,
-              pressed && !deletingId && styles.pressed,
+              pressed && styles.pressed,
             ]}
             onPress={() => openEditSubject(item)}
-            disabled={deleting || deletingId !== null}
+            disabled={deletingId !== null || saving}
             accessibilityRole="button"
             accessibilityLabel={`Editar ${item.name}`}
+            hitSlop={6}
           >
-            <Text style={styles.editButtonText}>Editar</Text>
+            <Feather
+              name="edit-2"
+              size={19}
+              color={colors.primary}
+            />
           </Pressable>
 
           <Pressable
             style={({ pressed }) => [
               styles.deleteButton,
-              deleting && styles.disabledButton,
-              pressed && !deletingId && styles.pressed,
+              pressed && styles.pressed,
             ]}
             onPress={() => confirmDelete(item)}
-            disabled={deleting || deletingId !== null}
+            disabled={deletingId !== null || saving}
             accessibilityRole="button"
             accessibilityLabel={`Eliminar ${item.name}`}
+            hitSlop={6}
           >
-            <Text style={styles.deleteButtonText}>
-              {deleting ? 'Eliminando...' : 'Eliminar'}
-            </Text>
+            {deleting ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.overdueText}
+              />
+            ) : (
+              <Feather
+                name="trash-2"
+                size={19}
+                color={colors.overdueText}
+              />
+            )}
           </Pressable>
         </View>
       </View>
@@ -765,34 +780,27 @@ const styles = StyleSheet.create({
   },
   actionsContainer: {
     flexDirection: 'row',
+    justifyContent: 'flex-end',
     gap: 10,
     marginTop: 14,
   },
   editButton: {
-    flex: 1,
-    minHeight: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     backgroundColor: colors.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.primary,
-  },
   deleteButton: {
-    flex: 1,
-    minHeight: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.overdueBackground,
     backgroundColor: colors.overdueBackground,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  deleteButtonText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 14,
-    color: colors.overdueText,
   },
   disabledButton: {
     opacity: 0.55,
