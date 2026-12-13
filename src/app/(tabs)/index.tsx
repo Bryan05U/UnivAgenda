@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -129,6 +130,7 @@ export default function HomeScreen() {
   const router = useRouter();
 
   const [nombreUsuario, setNombreUsuario] = useState('estudiante');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<Tarea[]>([]);
   const [subjects, setSubjects] = useState<Asignatura[]>([]);
@@ -137,7 +139,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Cargar el nombre del usuario autenticado.
+  // Actualizar nombre y fotografía cada vez que Inicio recibe el foco.
   useFocusEffect(
     useCallback(() => {
       let activo = true;
@@ -146,12 +148,20 @@ export default function HomeScreen() {
         try {
           const usuario = await obtenerUsuarioSesion();
 
-          if (activo && usuario) {
-            setNombreUsuario(usuario.name.split(' ')[0]);
+          if (activo) {
+            if (usuario) {
+              setNombreUsuario(
+                usuario.name.split(' ')[0] || 'estudiante'
+              );
+              setAvatarUrl(usuario.avatarUrl || null);
+            } else {
+              setNombreUsuario('estudiante');
+              setAvatarUrl(null);
+            }
           }
         } catch (error) {
           console.error(
-            'Error al cargar el nombre del usuario:',
+            'Error al cargar los datos del usuario:',
             error
           );
         }
@@ -261,7 +271,16 @@ export default function HomeScreen() {
               accessibilityLabel="Mi perfil"
               accessibilityRole="button"
             >
-              <Text style={styles.profileIcon}>♙</Text>
+              {avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  style={styles.profileImage}
+                  contentFit="cover"
+                  cachePolicy="none"
+                />
+              ) : (
+                <Text style={styles.profileIcon}>♙</Text>
+              )}
             </Pressable>
           </View>
         </View>
@@ -447,6 +466,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  profileImage: {
+    width: '100%',
+    height: '100%',
   },
   profileIcon: {
     fontSize: 27,

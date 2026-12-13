@@ -363,6 +363,53 @@ router.post('/foto', verificarToken, (req, res) => {
   });
 });
 
+
+// Eliminar fotografía de perfil.
+router.delete('/foto', verificarToken, async (req, res) => {
+  try {
+    const usuario = await Usuario.findById(req.user.id);
+
+    if (!usuario) {
+      return res.status(404).json({
+        message: 'Usuario no encontrado.',
+      });
+    }
+
+    const avatarAnterior = usuario.avatarPublicId;
+
+    // Limpiar la fotografía del perfil en MongoDB.
+    usuario.avatarUrl = null;
+    usuario.avatarPublicId = null;
+
+    await usuario.save();
+
+    // Eliminar la imagen anterior de Cloudinary.
+    if (avatarAnterior) {
+      await eliminarFotoCloudinary(avatarAnterior);
+    }
+
+    return res.status(200).json({
+      message: 'Fotografía de perfil eliminada correctamente.',
+      usuario: {
+        id: usuario._id,
+        name: usuario.name,
+        email: usuario.email,
+        avatarUrl: null,
+      },
+    });
+  } catch (error) {
+    console.error(
+      'Error al eliminar fotografía de perfil:',
+      error
+    );
+
+    return res.status(500).json({
+      message: 'No se pudo eliminar la fotografía de perfil.',
+    });
+  }
+});
+
+
 // Registrar token de notificaciones del dispositivo
 router.post('/push-token', verificarToken, async (req, res) => {
   try {

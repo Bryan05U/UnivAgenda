@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import {
   actualizarFotoPerfil,
+  eliminarFotoPerfil,
   obtenerPerfil,
 } from '@/services/auth';
 import { obtenerEventos } from '@/services/eventos';
@@ -42,17 +43,19 @@ export default function ProfileScreen() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [subiendoFoto, setSubiendoFoto] = useState(false);
+  const [eliminandoFoto, setEliminandoFoto] = useState(false);
 
   const [notificacionesActivas, setNotificacionesActivas] =
     useState(false);
   const [cargandoNotificaciones, setCargandoNotificaciones] =
     useState(true);
 
+  const operacionFotoActiva = subiendoFoto || eliminandoFoto;
+
   useEffect(() => {
     cargarDatos();
   }, []);
 
-  // Cargar información del perfil y preferencias.
   const cargarDatos = async () => {
     await Promise.all([
       cargarPerfil(),
@@ -60,7 +63,6 @@ export default function ProfileScreen() {
     ]);
   };
 
-  // Consultar los datos del usuario.
   const cargarPerfil = async () => {
     try {
       setCargando(true);
@@ -81,7 +83,7 @@ export default function ProfileScreen() {
 
   // Seleccionar una fotografía desde la galería.
   const seleccionarFoto = async () => {
-    if (subiendoFoto || cargando) {
+    if (operacionFotoActiva || cargando) {
       return;
     }
 
@@ -144,6 +146,53 @@ export default function ProfileScreen() {
       );
     } finally {
       setSubiendoFoto(false);
+    }
+  };
+
+  // Eliminar la fotografía de Cloudinary y MongoDB.
+  const confirmarEliminarFoto = () => {
+    if (!usuario?.avatarUrl || operacionFotoActiva || cargando) {
+      return;
+    }
+
+    Alert.alert(
+      'Eliminar fotografía',
+      '¿Estás seguro de que deseas quitar tu fotografía de perfil?',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: eliminarFoto,
+        },
+      ]
+    );
+  };
+
+  const eliminarFoto = async () => {
+    try {
+      setEliminandoFoto(true);
+
+      const usuarioActualizado = await eliminarFotoPerfil();
+
+      setUsuario(usuarioActualizado);
+
+      Alert.alert(
+        'Fotografía eliminada',
+        'Tu fotografía se eliminó correctamente. Ahora se mostrará el avatar predeterminado.'
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo eliminar la fotografía',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un problema al eliminar tu fotografía.'
+      );
+    } finally {
+      setEliminandoFoto(false);
     }
   };
 
@@ -404,7 +453,7 @@ export default function ProfileScreen() {
           <Pressable
             style={styles.avatarContainer}
             onPress={seleccionarFoto}
-            disabled={cargando || subiendoFoto}
+            disabled={cargando || operacionFotoActiva}
             accessibilityRole="button"
             accessibilityLabel="Cambiar fotografía de perfil"
           >
@@ -422,7 +471,7 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.cameraButton}>
-              {subiendoFoto ? (
+              {operacionFotoActiva ? (
                 <ActivityIndicator
                   size="small"
                   color="#FFFFFF"
@@ -436,8 +485,35 @@ export default function ProfileScreen() {
           <Text style={styles.changePhotoText}>
             {subiendoFoto
               ? 'Actualizando fotografía...'
-              : 'Toca tu foto para cambiarla'}
+              : eliminandoFoto
+                ? 'Eliminando fotografía...'
+                : 'Toca tu foto para cambiarla'}
           </Text>
+
+          {usuario?.avatarUrl && !cargando && (
+            <Pressable
+              style={({ pressed }) => [
+                styles.removePhotoButton,
+                pressed && styles.pressed,
+                operacionFotoActiva && styles.disabledButton,
+              ]}
+              onPress={confirmarEliminarFoto}
+              disabled={operacionFotoActiva}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar fotografía de perfil"
+            >
+              {eliminandoFoto ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colors.overdueText}
+                />
+              ) : (
+                <Text style={styles.removePhotoText}>
+                  Eliminar fotografía
+                </Text>
+              )}
+            </Pressable>
+          )}
 
           {cargando ? (
             <ActivityIndicator
@@ -614,10 +690,10 @@ export default function ProfileScreen() {
         <Pressable
           style={[
             styles.logoutButton,
-            (cargando || subiendoFoto) && styles.disabledButton,
+            (cargando || operacionFotoActiva) && styles.disabledButton,
           ]}
           onPress={handleLogout}
-          disabled={cargando || subiendoFoto}
+          disabled={cargando || operacionFotoActiva}
           accessibilityRole="button"
           accessibilityLabel="Cerrar sesión"
         >
@@ -725,6 +801,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 12,
+  },
+  removePhotoButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 8,
+  },
+  removePhotoText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 13,
+    color: colors.overdueText,
   },
   loading: {
     marginTop: 18,
@@ -885,5 +971,8 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: 22,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

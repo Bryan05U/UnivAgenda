@@ -7,8 +7,6 @@ import {
 } from '@/storage/appStorage';
 import { File } from 'expo-file-system';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
-
 type RespuestaAuth = {
   message: string;
   token: string;
@@ -22,16 +20,6 @@ type RespuestaPerfil = {
 type RespuestaFoto = {
   message: string;
   usuario: UsuarioSesion;
-};
-
-const obtenerURL = () => {
-  if (!API_URL) {
-    throw new Error(
-      'Falta configurar EXPO_PUBLIC_API_URL en el archivo .env'
-    );
-  }
-
-  return API_URL;
 };
 
 // Registrar un usuario nuevo.
@@ -87,7 +75,6 @@ export async function obtenerPerfil(): Promise<UsuarioSesion> {
 }
 
 // Subir o actualizar la fotografía de perfil.
-// Utiliza el mismo procedimiento que la subida de imágenes de tareas.
 export async function actualizarFotoPerfil(
   imagenUri: string
 ): Promise<UsuarioSesion> {
@@ -105,6 +92,34 @@ export async function actualizarFotoPerfil(
       metodo: 'POST',
       datos: formulario,
       formulario: true,
+    }
+  );
+
+  if (!resultado.usuario) {
+    throw new Error(
+      'El servidor no devolvió los datos actualizados del perfil.'
+    );
+  }
+
+  const token = await obtenerToken();
+
+  if (!token) {
+    throw new Error(
+      'Tu sesión ha expirado. Inicia sesión nuevamente.'
+    );
+  }
+
+  await guardarSesion(token, resultado.usuario);
+
+  return resultado.usuario;
+}
+
+// Eliminar la fotografía de perfil.
+export async function eliminarFotoPerfil(): Promise<UsuarioSesion> {
+  const resultado = await solicitarAPI<RespuestaFoto>(
+    '/api/usuarios/foto',
+    {
+      metodo: 'DELETE',
     }
   );
 
