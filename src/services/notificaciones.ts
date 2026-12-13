@@ -20,13 +20,20 @@ type ResultadoProgramacion = {
 
 // Configurar el canal de notificaciones de Android.
 export async function configurarCanalNotificaciones(): Promise<void> {
-  if (Platform.OS === 'android') {
+  if (Platform.OS !== 'android') {
+    return;
+  }
+
+  try {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Notificaciones de UnivAgenda',
       importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#2F4B84',
     });
+  } catch (error) {
+    console.warn(
+      'No se pudo configurar el canal de notificaciones:',
+      error
+    );
   }
 }
 
@@ -83,7 +90,6 @@ function construirFechaHora(
     0
   );
 
-  // Comprobar que la fecha existe realmente.
   if (
     fechaHora.getFullYear() !== year ||
     fechaHora.getMonth() !== month - 1 ||
@@ -174,7 +180,6 @@ async function programarRecordatorios(
     );
   }
 
-  // Actualizar los recordatorios anteriores para evitar duplicados.
   await cancelarRecordatorios(tipo, datos.id);
 
   const recordatorios = [
@@ -211,7 +216,6 @@ async function programarRecordatorios(
         recordatorio.horas * 60 * 60 * 1000
     );
 
-    // No programar avisos que ya pasaron.
     if (fechaAviso.getTime() <= Date.now()) {
       omitidas++;
       continue;

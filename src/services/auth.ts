@@ -33,6 +33,7 @@ export async function registrarUsuario(datos: {
     {
       metodo: 'POST',
       datos,
+      token: false,
     }
   );
 
@@ -51,6 +52,7 @@ export async function iniciarSesion(datos: {
     {
       metodo: 'POST',
       datos,
+      token: false,
     }
   );
 

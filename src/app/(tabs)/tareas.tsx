@@ -22,6 +22,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
 import {
+  cancelarRecordatorios,
+  programarRecordatoriosTarea,
+} from '@/services/notificaciones';
+import {
   actualizarTarea,
   crearTarea,
   eliminarTarea,
@@ -146,6 +150,27 @@ function prepararTareaAPI(task: Task) {
     completed: task.completed,
     imageUrl: task.imageUrl || null,
   };
+}
+
+// Sincronizar los recordatorios de una tarea con sus datos actuales.
+async function sincronizarRecordatoriosTarea(
+  tarea: Tarea
+): Promise<void> {
+  try {
+    await programarRecordatoriosTarea({
+      _id: tarea._id,
+      title: tarea.title,
+      subject: tarea.subject,
+      dueDate: tarea.dueDate,
+      dueTime: tarea.dueTime,
+      completed: tarea.completed,
+    });
+  } catch (error) {
+    console.warn(
+      'No se pudieron sincronizar los recordatorios de la tarea:',
+      error
+    );
+  }
 }
 
 function obtenerFechaHora(hora: string): Date {
@@ -289,6 +314,11 @@ export default function TasksScreen() {
       }
 
       setTasks(tareasAPI.map(adaptarTarea));
+
+      // Sincronizar los recordatorios de las tareas existentes.
+      for (const tarea of tareasAPI) {
+        await sincronizarRecordatoriosTarea(tarea);
+      }
     } catch {
       setTasks([]);
       setLoadError(
@@ -322,6 +352,8 @@ export default function TasksScreen() {
           item.id === id ? adaptarTarea(actualizada) : item,
         ),
       );
+
+      await sincronizarRecordatoriosTarea(actualizada);
     } catch {
       Alert.alert(
         'No se pudo actualizar',
@@ -347,6 +379,8 @@ export default function TasksScreen() {
             try {
               setBusyTaskId(id);
               await eliminarTarea(id);
+              await cancelarRecordatorios('tarea', id);
+
               setTasks((current) =>
                 current.filter((task) => task.id !== id),
               );
@@ -475,6 +509,8 @@ export default function TasksScreen() {
           ),
         );
 
+        await sincronizarRecordatoriosTarea(tareaActualizada);
+
         Alert.alert(
           '¡Tarea actualizada!',
           'Los cambios se guardaron correctamente en MongoDB.',
@@ -486,6 +522,8 @@ export default function TasksScreen() {
           ...current,
           adaptarTarea(tareaCreada),
         ]);
+
+        await sincronizarRecordatoriosTarea(tareaCreada);
 
         Alert.alert(
           '¡Tarea agregada!',
@@ -780,7 +818,6 @@ export default function TasksScreen() {
             ]}
             onPress={openModal}
             disabled={loading || !!loadError}
-            accessibilityRole="button"
           >
             <Text style={styles.addButtonText}>+ Agregar tarea</Text>
           </Pressable>
