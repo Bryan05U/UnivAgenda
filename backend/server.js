@@ -5,6 +5,7 @@ import { connectDB } from './config/database.js';
 import asignaturasRoutes from './routes/asignaturas.js';
 import eventosRoutes from './routes/eventos.js';
 import tareasRoutes from './routes/tareas.js';
+import usuariosRoutes from './routes/usuarios.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,6 +26,7 @@ app.get('/', (req, res) => {
 app.use('/api/tareas', tareasRoutes);
 app.use('/api/asignaturas', asignaturasRoutes);
 app.use('/api/eventos', eventosRoutes);
+app.use('/api/usuarios', usuariosRoutes);
 
 // Iniciar servidor y conectar MongoDB
 const startServer = async () => {

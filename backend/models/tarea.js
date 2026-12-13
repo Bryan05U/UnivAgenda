@@ -1,7 +1,15 @@
 import mongoose from 'mongoose';
 
 const tareaSchema = new mongoose.Schema(
+  
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Usuario',
+      required: true,
+      index: true,
+    },
+
     title: {
       type: String,
       required: [true, 'El título de la tarea es obligatorio'],

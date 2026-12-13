@@ -2,10 +2,12 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Readable } from 'node:stream';
 import cloudinary from '../config/cloudinary.js';
+import verificarToken from '../middleware/auth.js';
 import upload from '../middleware/upload.js';
 import Tarea from '../models/tarea.js';
 
 const router = express.Router();
+router.use(verificarToken);
 
 const camposPermitidos = [
   'title',
@@ -179,7 +181,9 @@ const eliminarImagenSiNoSeUtiliza = async (
 router.get('/', async (req, res) => {
   try {
     const { completed, subject } = req.query;
-    const filter = {};
+    const filter = {
+      userId: req.user.id,
+    };
 
     if (completed !== undefined) {
       if (!['true', 'false'].includes(completed)) {
@@ -216,7 +220,10 @@ router.get('/:id', async (req, res) => {
       });
     }
 
-    const tarea = await Tarea.findById(req.params.id);
+    const tarea = await Tarea.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!tarea) {
       return res.status(404).json({
@@ -234,7 +241,8 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// POST: subir fotografía a Cloudinary.
+
+ // POST: subir fotografía a Cloudinary.
 router.post('/imagen', (req, res) => {
   upload.single('imagen')(req, res, async (error) => {
     if (error) {
@@ -243,27 +251,23 @@ router.post('/imagen', (req, res) => {
       });
     }
 
-    if (!req.file) {
-      return res.status(400).json({
-        message: 'Debes seleccionar una imagen',
-      });
-    }
+    validarImagenReal(req, res, async () => {
+      try {
+        const resultado = await subirImagenCloudinary(req.file);
 
-    try {
-      const resultado = await subirImagenCloudinary(req.file);
+        res.status(201).json({
+          message: 'Imagen subida correctamente',
+          imageUrl: resultado.secure_url,
+          publicId: resultado.public_id,
+        });
+      } catch (errorSubida) {
+        console.error('Error al subir imagen:', errorSubida.message);
 
-      res.status(201).json({
-        message: 'Imagen subida correctamente',
-        imageUrl: resultado.secure_url,
-        publicId: resultado.public_id,
-      });
-    } catch (errorSubida) {
-      console.error('Error al subir imagen:', errorSubida.message);
-
-      res.status(500).json({
-        message: 'No se pudo subir la imagen a Cloudinary',
-      });
-    }
+        res.status(500).json({
+          message: 'No se pudo subir la imagen a Cloudinary',
+        });
+      }
+    });
   });
 });
 
@@ -278,7 +282,10 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const tarea = new Tarea(req.body);
+    const tarea = new Tarea({
+      ...req.body,
+      userId: req.user.id,
+    });
     const nuevaTarea = await tarea.save();
 
     res.status(201).json({
@@ -323,7 +330,10 @@ router.put('/:id', async (req, res) => {
       });
     }
 
-    const tarea = await Tarea.findById(req.params.id);
+    const tarea = await Tarea.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!tarea) {
       return res.status(404).json({
@@ -382,7 +392,10 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    const tarea = await Tarea.findByIdAndDelete(req.params.id);
+    const tarea = await Tarea.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
     if (!tarea) {
       return res.status(404).json({

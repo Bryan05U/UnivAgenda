@@ -2,6 +2,13 @@ import mongoose from 'mongoose';
 
 const asignaturaSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Usuario',
+      required: true,
+      index: true,
+    },
+
     name: {
       type: String,
       required: [true, 'El nombre de la asignatura es obligatorio'],
@@ -16,7 +23,6 @@ const asignaturaSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
       maxlength: 20,
-      unique: true,
     },
 
     teacher: {
@@ -54,6 +60,11 @@ const asignaturaSchema = new mongoose.Schema(
 );
 
 asignaturaSchema.index({ name: 1 });
+
+asignaturaSchema.index(
+  { userId: 1, code: 1 },
+  { unique: true }
+);
 
 const Asignatura = mongoose.model('Asignatura', asignaturaSchema);
 
