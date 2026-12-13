@@ -28,6 +28,21 @@ const usuarioSchema = new mongoose.Schema(
       required: [true, 'La contraseña es obligatoria'],
       select: false,
     },
+
+    avatarUrl: {
+      type: String,
+      default: null,
+    },
+
+    avatarPublicId: {
+      type: String,
+      default: null,
+    },
+
+    expoPushTokens: {
+      type: [String],
+      default: [],
+    },
   },
   {
     timestamps: true,

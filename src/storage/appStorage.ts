@@ -4,6 +4,7 @@ export type UsuarioSesion = {
   id: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
 };
 
 const STORAGE_KEYS = {
@@ -12,6 +13,7 @@ const STORAGE_KEYS = {
   subjects: '@univagenda/subjects',
   token: '@univagenda/token',
   user: '@univagenda/user',
+  notificationsEnabled: '@univagenda/notificationsEnabled',
 };
 
 export async function saveData<T>(
@@ -43,7 +45,23 @@ export async function loadData<T>(
   }
 }
 
-// Guardar el token y los datos del usuario.
+export async function guardarPreferenciaNotificaciones(
+  activadas: boolean
+): Promise<void> {
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.notificationsEnabled,
+    String(activadas)
+  );
+}
+
+export async function obtenerPreferenciaNotificaciones(): Promise<boolean> {
+  const preferencia = await AsyncStorage.getItem(
+    STORAGE_KEYS.notificationsEnabled
+  );
+
+  return preferencia === 'true';
+}
+
 export async function guardarSesion(
   token: string,
   usuario: UsuarioSesion
@@ -54,12 +72,10 @@ export async function guardarSesion(
   ]);
 }
 
-// Obtener el token de autenticación.
 export async function obtenerToken(): Promise<string | null> {
   return AsyncStorage.getItem(STORAGE_KEYS.token);
 }
 
-// Obtener los datos del usuario guardado.
 export async function obtenerUsuario(): Promise<UsuarioSesion | null> {
   const usuario = await AsyncStorage.getItem(STORAGE_KEYS.user);
 
@@ -70,7 +86,6 @@ export async function obtenerUsuario(): Promise<UsuarioSesion | null> {
   return JSON.parse(usuario) as UsuarioSesion;
 }
 
-// Eliminar los datos de la sesión al cerrar sesión.
 export async function eliminarSesion(): Promise<void> {
   await AsyncStorage.multiRemove([
     STORAGE_KEYS.token,

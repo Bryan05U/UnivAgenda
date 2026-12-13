@@ -2,8 +2,13 @@ import bcrypt from 'bcryptjs';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import { Readable } from 'node:stream';
 
+import cloudinary from '../config/cloudinary.js';
 import verificarToken from '../middleware/auth.js';
+import upload, {
+  validarImagenReal,
+} from '../middleware/upload.js';
 import Asignatura from '../models/asignatura.js';
 import Evento from '../models/evento.js';
 import Tarea from '../models/tarea.js';
@@ -24,6 +29,62 @@ const generarToken = (usuarioId) => {
     secret,
     { expiresIn: '7d' }
   );
+};
+
+// Subir fotografía de perfil a Cloudinary.
+const subirFotoCloudinary = (archivo) => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'univagenda/perfiles',
+        resource_type: 'image',
+      },
+      (error, resultado) => {
+        if (error) {
+          return reject(error);
+        }
+
+        if (!resultado) {
+          return reject(
+            new Error('Cloudinary no devolvió un resultado.')
+          );
+        }
+
+        resolve(resultado);
+      }
+    );
+
+    Readable.from(archivo.buffer).pipe(stream);
+  });
+};
+
+// Eliminar fotografía de Cloudinary.
+const eliminarFotoCloudinary = async (publicId) => {
+  if (!publicId) {
+    return;
+  }
+
+  try {
+    const resultado = await cloudinary.uploader.destroy(
+      publicId,
+      {
+        resource_type: 'image',
+      }
+    );
+
+    if (resultado.result !== 'ok' && resultado.result !== 'not found') {
+      console.warn(
+        'Cloudinary no pudo eliminar la fotografía:',
+        publicId,
+        resultado.result
+      );
+    }
+  } catch (error) {
+    console.error(
+      'Error al eliminar fotografía de perfil:',
+      error.message
+    );
+  }
 };
 
 // Registrar usuario y asignar los datos antiguos
@@ -126,6 +187,7 @@ router.post('/registro', async (req, res) => {
         id: usuario._id,
         name: usuario.name,
         email: usuario.email,
+        avatarUrl: usuario.avatarUrl || null,
       },
     });
   } catch (error) {
@@ -193,6 +255,7 @@ router.post('/login', async (req, res) => {
         id: usuario._id,
         name: usuario.name,
         email: usuario.email,
+        avatarUrl: usuario.avatarUrl || null,
       },
     });
   } catch (error) {
@@ -220,6 +283,7 @@ router.get('/perfil', verificarToken, async (req, res) => {
         id: usuario._id,
         name: usuario.name,
         email: usuario.email,
+        avatarUrl: usuario.avatarUrl || null,
       },
     });
   } catch (error) {
@@ -227,6 +291,158 @@ router.get('/perfil', verificarToken, async (req, res) => {
 
     return res.status(500).json({
       message: 'No se pudo obtener el perfil.',
+    });
+  }
+});
+
+// Subir o actualizar fotografía de perfil.
+router.post('/foto', verificarToken, (req, res) => {
+  upload.single('imagen')(req, res, async (error) => {
+    if (error) {
+      return res.status(400).json({
+        message: error.message || 'No se pudo recibir la imagen.',
+      });
+    }
+
+    validarImagenReal(req, res, async () => {
+      let nuevaFoto;
+
+      try {
+        const usuario = await Usuario.findById(req.user.id);
+
+        if (!usuario) {
+          return res.status(404).json({
+            message: 'Usuario no encontrado.',
+          });
+        }
+
+        const avatarAnterior = usuario.avatarPublicId;
+
+        nuevaFoto = await subirFotoCloudinary(req.file);
+
+        usuario.avatarUrl = nuevaFoto.secure_url;
+        usuario.avatarPublicId = nuevaFoto.public_id;
+
+        await usuario.save();
+
+        // Eliminar la fotografía anterior solo después de guardar
+        // correctamente la nueva fotografía en MongoDB.
+        if (
+          avatarAnterior &&
+          avatarAnterior !== nuevaFoto.public_id
+        ) {
+          await eliminarFotoCloudinary(avatarAnterior);
+        }
+
+        return res.status(200).json({
+          message: 'Fotografía de perfil actualizada correctamente.',
+          usuario: {
+            id: usuario._id,
+            name: usuario.name,
+            email: usuario.email,
+            avatarUrl: usuario.avatarUrl,
+          },
+        });
+      } catch (errorSubida) {
+        console.error(
+          'Error al actualizar fotografía de perfil:',
+          errorSubida.message
+        );
+
+        // Si Cloudinary recibió la imagen pero MongoDB no pudo
+        // guardar los cambios, eliminar la imagen recién subida.
+        if (nuevaFoto?.public_id) {
+          await eliminarFotoCloudinary(nuevaFoto.public_id);
+        }
+
+        return res.status(500).json({
+          message: 'No se pudo actualizar la fotografía de perfil.',
+        });
+      }
+    });
+  });
+});
+
+// Registrar token de notificaciones del dispositivo
+router.post('/push-token', verificarToken, async (req, res) => {
+  try {
+    const { expoPushToken } = req.body;
+
+    if (
+      typeof expoPushToken !== 'string' ||
+      !/^Expo(nent)?PushToken\[[^\]]+\]$/.test(expoPushToken)
+    ) {
+      return res.status(400).json({
+        message: 'El token de notificaciones no es válido.',
+      });
+    }
+
+    const usuario = await Usuario.findByIdAndUpdate(
+      req.user.id,
+      {
+        $addToSet: {
+          expoPushTokens: expoPushToken,
+        },
+      },
+      { new: true }
+    );
+
+    if (!usuario) {
+      return res.status(404).json({
+        message: 'Usuario no encontrado.',
+      });
+    }
+
+    return res.json({
+      message: 'Dispositivo registrado correctamente.',
+    });
+  } catch (error) {
+    console.error('Error al registrar dispositivo:', error);
+
+    return res.status(500).json({
+      message: 'No se pudo registrar el dispositivo.',
+    });
+  }
+});
+
+// Eliminar token de notificaciones del dispositivo
+router.delete('/push-token', verificarToken, async (req, res) => {
+  try {
+    const { expoPushToken } = req.body;
+
+    if (
+      typeof expoPushToken !== 'string' ||
+      !/^Expo(nent)?PushToken\[[^\]]+\]$/.test(expoPushToken)
+    ) {
+      return res.status(400).json({
+        message: 'El token de notificaciones no es válido.',
+      });
+    }
+
+    const usuario = await Usuario.findByIdAndUpdate(
+      req.user.id,
+      {
+        $pull: {
+          expoPushTokens: expoPushToken,
+        },
+      },
+      { new: true }
+    );
+
+    if (!usuario) {
+      return res.status(404).json({
+        message: 'Usuario no encontrado.',
+      });
+    }
+
+    return res.json({
+      message: 'Dispositivo eliminado correctamente.',
+    });
+  } catch (error) {
+    console.error('Error al eliminar dispositivo:', error);
+
+    return res.status(500).json({
+      message: 'No se pudo eliminar el dispositivo.',
     });
   }
 });

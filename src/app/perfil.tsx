@@ -1,3 +1,6 @@
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -12,9 +15,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
-import { obtenerPerfil } from '@/services/auth';
+import {
+  actualizarFotoPerfil,
+  obtenerPerfil,
+} from '@/services/auth';
+import { obtenerEventos } from '@/services/eventos';
+import {
+  programarRecordatoriosEvento,
+  programarRecordatoriosTarea,
+  solicitarPermisosNotificaciones,
+} from '@/services/notificaciones';
+import { obtenerTareas } from '@/services/tareas';
 import {
   eliminarSesion,
+  guardarPreferenciaNotificaciones,
+  obtenerPreferenciaNotificaciones,
   UsuarioSesion,
 } from '@/storage/appStorage';
 
@@ -26,11 +41,26 @@ export default function ProfileScreen() {
   const [usuario, setUsuario] = useState<UsuarioSesion | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
+
+  const [notificacionesActivas, setNotificacionesActivas] =
+    useState(false);
+  const [cargandoNotificaciones, setCargandoNotificaciones] =
+    useState(true);
 
   useEffect(() => {
-    cargarPerfil();
+    cargarDatos();
   }, []);
 
+  // Cargar información del perfil y preferencias.
+  const cargarDatos = async () => {
+    await Promise.all([
+      cargarPerfil(),
+      comprobarNotificaciones(),
+    ]);
+  };
+
+  // Consultar los datos del usuario.
   const cargarPerfil = async () => {
     try {
       setCargando(true);
@@ -49,6 +79,270 @@ export default function ProfileScreen() {
     }
   };
 
+  // Seleccionar una fotografía desde la galería.
+  const seleccionarFoto = async () => {
+    if (subiendoFoto || cargando) {
+      return;
+    }
+
+    try {
+      const resultado = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (resultado.canceled || !resultado.assets?.length) {
+        return;
+      }
+
+      const imagenSeleccionada = resultado.assets[0];
+
+      if (
+        imagenSeleccionada.fileSize &&
+        imagenSeleccionada.fileSize > 5 * 1024 * 1024
+      ) {
+        Alert.alert(
+          'Imagen demasiado grande',
+          'Selecciona una fotografía que no supere los 5 MB.'
+        );
+        return;
+      }
+
+      await subirFoto(imagenSeleccionada.uri);
+    } catch (error) {
+      console.error('Error al seleccionar fotografía:', error);
+
+      Alert.alert(
+        'No se pudo seleccionar la imagen',
+        'Inténtalo nuevamente desde la galería.'
+      );
+    }
+  };
+
+  // Subir la fotografía a Cloudinary y actualizar el perfil.
+  const subirFoto = async (imagenUri: string) => {
+    try {
+      setSubiendoFoto(true);
+
+      const usuarioActualizado =
+        await actualizarFotoPerfil(imagenUri);
+
+      setUsuario(usuarioActualizado);
+
+      Alert.alert(
+        'Fotografía actualizada',
+        'Tu foto de perfil se guardó correctamente en tu cuenta.'
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo actualizar la fotografía',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un problema al subir tu fotografía.'
+      );
+    } finally {
+      setSubiendoFoto(false);
+    }
+  };
+
+  // Sincronizar los recordatorios de tareas y eventos.
+  const sincronizarRecordatorios = async () => {
+    const [tareas, eventos] = await Promise.all([
+      obtenerTareas(),
+      obtenerEventos(),
+    ]);
+
+    const resultados = await Promise.allSettled([
+      ...tareas.map((tarea) =>
+        programarRecordatoriosTarea(tarea)
+      ),
+      ...eventos.map((evento) =>
+        programarRecordatoriosEvento(evento)
+      ),
+    ]);
+
+    const fallidos = resultados.filter(
+      (resultado) => resultado.status === 'rejected'
+    );
+
+    return {
+      tareas: tareas.length,
+      eventos: eventos.length,
+      fallidos: fallidos.length,
+    };
+  };
+
+  // Comprobar el estado de las notificaciones.
+  const comprobarNotificaciones = async () => {
+    try {
+      setCargandoNotificaciones(true);
+
+      const preferencia =
+        await obtenerPreferenciaNotificaciones();
+
+      const permisos =
+        await Notifications.getPermissionsAsync();
+
+      const activadas =
+        preferencia && permisos.status === 'granted';
+
+      setNotificacionesActivas(activadas);
+
+      if (preferencia && !activadas) {
+        await guardarPreferenciaNotificaciones(false);
+      }
+
+      if (activadas) {
+        try {
+          await sincronizarRecordatorios();
+        } catch (error) {
+          console.warn(
+            'No se pudieron sincronizar los recordatorios:',
+            error
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        'Error al comprobar las notificaciones:',
+        error
+      );
+
+      setNotificacionesActivas(false);
+    } finally {
+      setCargandoNotificaciones(false);
+    }
+  };
+
+  // Activar las notificaciones.
+  const activarNotificaciones = async () => {
+    try {
+      setCargandoNotificaciones(true);
+
+      const permisos =
+        await solicitarPermisosNotificaciones();
+
+      if (!permisos) {
+        await guardarPreferenciaNotificaciones(false);
+        setNotificacionesActivas(false);
+
+        Alert.alert(
+          'Permiso no concedido',
+          'Necesitas permitir las notificaciones en los ajustes de tu dispositivo para recibir avisos de UnivAgenda.'
+        );
+
+        return;
+      }
+
+      await guardarPreferenciaNotificaciones(true);
+      setNotificacionesActivas(true);
+
+      try {
+        const resultado = await sincronizarRecordatorios();
+
+        if (resultado.fallidos > 0) {
+          Alert.alert(
+            'Notificaciones activadas',
+            'Algunos recordatorios no pudieron programarse. Comprueba tu conexión e inténtalo nuevamente.'
+          );
+        } else {
+          Alert.alert(
+            'Notificaciones activadas',
+            `Se sincronizaron ${resultado.tareas} tareas y ${resultado.eventos} eventos. Recibirás avisos 24 horas y 1 hora antes, cuando corresponda.`
+          );
+        }
+      } catch (error) {
+        console.error(
+          'Error al sincronizar los recordatorios:',
+          error
+        );
+
+        Alert.alert(
+          'Notificaciones activadas',
+          'No pudimos recuperar tus tareas y eventos. Comprueba tu conexión e inténtalo nuevamente.'
+        );
+      }
+    } catch (error) {
+      Alert.alert(
+        'No se pudieron activar',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un problema al activar las notificaciones.'
+      );
+    } finally {
+      setCargandoNotificaciones(false);
+    }
+  };
+
+  // Desactivar las notificaciones.
+  const desactivarNotificaciones = async () => {
+    try {
+      setCargandoNotificaciones(true);
+
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      await guardarPreferenciaNotificaciones(false);
+
+      setNotificacionesActivas(false);
+
+      Alert.alert(
+        'Notificaciones desactivadas',
+        'Se cancelaron los recordatorios programados de UnivAgenda en este dispositivo.'
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudieron desactivar',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un problema al desactivar las notificaciones.'
+      );
+    } finally {
+      setCargandoNotificaciones(false);
+    }
+  };
+
+  // Gestionar la activación o desactivación.
+  const handleNotificaciones = () => {
+    if (cargandoNotificaciones) {
+      return;
+    }
+
+    if (notificacionesActivas) {
+      Alert.alert(
+        'Desactivar notificaciones',
+        '¿Quieres dejar de recibir avisos de tus tareas y eventos?',
+        [
+          {
+            text: 'Cancelar',
+            style: 'cancel',
+          },
+          {
+            text: 'Desactivar',
+            style: 'destructive',
+            onPress: desactivarNotificaciones,
+          },
+        ]
+      );
+    } else {
+      Alert.alert(
+        'Activar notificaciones',
+        '¿Quieres recibir recordatorios de tus tareas y actividades?',
+        [
+          {
+            text: 'Ahora no',
+            style: 'cancel',
+          },
+          {
+            text: 'Activar',
+            onPress: activarNotificaciones,
+          },
+        ]
+      );
+    }
+  };
+
+  // Cerrar sesión y cancelar los recordatorios del dispositivo.
   const handleLogout = () => {
     Alert.alert(
       'Cerrar sesión',
@@ -63,12 +357,16 @@ export default function ProfileScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              await Notifications.cancelAllScheduledNotificationsAsync();
+
+              await guardarPreferenciaNotificaciones(false);
               await eliminarSesion();
+
               router.replace('/login');
             } catch {
               Alert.alert(
                 'Error',
-                'No se pudo cerrar la sesión. Inténtalo nuevamente.'
+                'No se pudo cerrar la sesión correctamente. Inténtalo nuevamente.'
               );
             }
           },
@@ -83,24 +381,63 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityRole="button"
-          accessibilityLabel="Volver"
-        >
-          <Text style={styles.backText}>‹ Volver</Text>
-        </Pressable>
+        {/* Encabezado */}
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => router.back()}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Volver"
+          >
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
 
-        <Text style={styles.title}>Mi perfil</Text>
+          <Text style={styles.title}>Mi perfil</Text>
+        </View>
+
         <Text style={styles.subtitle}>
-          Administra tu información personal.
+          Administra tu información personal y tus preferencias.
         </Text>
 
+        {/* Fotografía e información principal */}
         <View style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>♙</Text>
-          </View>
+          <Pressable
+            style={styles.avatarContainer}
+            onPress={seleccionarFoto}
+            disabled={cargando || subiendoFoto}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar fotografía de perfil"
+          >
+            <View style={styles.avatar}>
+              {usuario?.avatarUrl ? (
+                <Image
+                  source={{ uri: usuario.avatarUrl }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                  cachePolicy="none"
+                />
+              ) : (
+                <Text style={styles.avatarText}>♙</Text>
+              )}
+            </View>
+
+            <View style={styles.cameraButton}>
+              {subiendoFoto ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                />
+              ) : (
+                <Text style={styles.cameraIcon}>✎</Text>
+              )}
+            </View>
+          </Pressable>
+
+          <Text style={styles.changePhotoText}>
+            {subiendoFoto
+              ? 'Actualizando fotografía...'
+              : 'Toca tu foto para cambiarla'}
+          </Text>
 
           {cargando ? (
             <ActivityIndicator
@@ -113,16 +450,21 @@ export default function ProfileScreen() {
               <Text style={styles.name}>
                 {usuario?.name || 'Usuario'}
               </Text>
-              <Text style={styles.role}>Cuenta UnivAgenda</Text>
+
+              <Text style={styles.role}>
+                Cuenta UnivAgenda
+              </Text>
             </>
           )}
         </View>
 
+        {/* Información de la cuenta */}
         <Text style={styles.sectionTitle}>Mi cuenta</Text>
 
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Nombre</Text>
+
             <Text style={styles.infoValue}>
               {cargando
                 ? 'Cargando...'
@@ -134,6 +476,7 @@ export default function ProfileScreen() {
 
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Correo</Text>
+
             <Text style={styles.infoValue}>
               {cargando
                 ? 'Cargando...'
@@ -155,38 +498,137 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
+        {/* Preferencias */}
         <Text style={styles.sectionTitle}>Preferencias</Text>
 
-        <View style={styles.infoCard}>
+        <View style={styles.card}>
           <Pressable
             style={styles.option}
-            onPress={() => Alert.alert('Próximamente', 'Notificaciones')}
+            onPress={handleNotificaciones}
+            disabled={cargandoNotificaciones}
+            accessibilityRole="button"
           >
-            <Text style={styles.optionText}>Notificaciones</Text>
-            <Text style={styles.arrow}>›</Text>
+            <View style={styles.optionContent}>
+              <Text style={styles.optionTitle}>
+                Notificaciones
+              </Text>
+
+              <Text style={styles.optionDescription}>
+                {cargandoNotificaciones
+                  ? 'Comprobando estado...'
+                  : notificacionesActivas
+                    ? 'Recordatorios activados'
+                    : 'Recordatorios desactivados'}
+              </Text>
+            </View>
+
+            {cargandoNotificaciones ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <View
+                style={[
+                  styles.statusBadge,
+                  notificacionesActivas
+                    ? styles.statusActive
+                    : styles.statusInactive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    notificacionesActivas
+                      ? styles.statusActiveText
+                      : styles.statusInactiveText,
+                  ]}
+                >
+                  {notificacionesActivas
+                    ? 'Activadas'
+                    : 'Desactivadas'}
+                </Text>
+              </View>
+            )}
           </Pressable>
 
           <View style={styles.separator} />
 
-          <Pressable
-            style={styles.option}
-            onPress={() => Alert.alert('Próximamente', 'Configuración')}
-          >
-            <Text style={styles.optionText}>Configuración</Text>
-            <Text style={styles.arrow}>›</Text>
-          </Pressable>
+          <View style={styles.option}>
+            <View style={styles.optionContent}>
+              <Text style={styles.optionTitle}>
+                Recordatorios
+              </Text>
+
+              <Text style={styles.optionDescription}>
+                Avisos 24 horas y 1 hora antes de cada vencimiento.
+              </Text>
+            </View>
+
+            <Text style={styles.optionIcon}>◷</Text>
+          </View>
         </View>
 
+        {/* Información de la aplicación */}
+        <Text style={styles.sectionTitle}>
+          Acerca de UnivAgenda
+        </Text>
+
+        <View style={styles.card}>
+          <View style={styles.option}>
+            <View style={styles.optionContent}>
+              <Text style={styles.optionTitle}>
+                Aplicación
+              </Text>
+
+              <Text style={styles.optionDescription}>
+                UnivAgenda
+              </Text>
+            </View>
+
+            <Text style={styles.optionIcon}>▣</Text>
+          </View>
+
+          <View style={styles.separator} />
+
+          <View style={styles.option}>
+            <View style={styles.optionContent}>
+              <Text style={styles.optionTitle}>
+                Versión
+              </Text>
+
+              <Text style={styles.optionDescription}>
+                1.0.0
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.separator} />
+
+          <View style={styles.descriptionContainer}>
+            <Text style={styles.description}>
+              Organiza tus tareas, asignaturas y actividades
+              académicas en un solo lugar.
+            </Text>
+          </View>
+        </View>
+
+        {/* Cerrar sesión */}
         <Pressable
-          style={styles.logoutButton}
+          style={[
+            styles.logoutButton,
+            (cargando || subiendoFoto) && styles.disabledButton,
+          ]}
           onPress={handleLogout}
+          disabled={cargando || subiendoFoto}
           accessibilityRole="button"
           accessibilityLabel="Cerrar sesión"
         >
-          <Text style={styles.logoutButtonText}>Cerrar sesión</Text>
+          <Text style={styles.logoutText}>
+            Cerrar sesión
+          </Text>
         </Pressable>
 
-        <Text style={styles.version}>UnivAgenda · Versión 1.0</Text>
+        <Text style={styles.footer}>
+          UnivAgenda · Tu organización académica
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -201,28 +643,34 @@ const styles = StyleSheet.create({
     padding: 24,
     paddingBottom: 40,
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   backButton: {
-    minHeight: 48,
+    width: 32,
+    height: 36,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'flex-start',
-    paddingRight: 16,
   },
   backText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 16,
+    fontFamily: 'Fredoka',
+    fontSize: 34,
+    lineHeight: 38,
     color: colors.primary,
   },
   title: {
-    fontFamily: 'FredokaSemiBold',
+    fontFamily: 'FredokaBold',
     fontSize: 24,
     color: colors.text,
-    marginTop: 12,
   },
   subtitle: {
     fontFamily: 'Fredoka',
     fontSize: 14,
     color: colors.textSecondary,
     marginTop: 4,
+    marginBottom: 24,
   },
   profileCard: {
     backgroundColor: colors.backgroundElement,
@@ -231,20 +679,52 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: 'center',
     padding: 24,
-    marginTop: 24,
     marginBottom: 28,
   },
+  avatarContainer: {
+    width: 88,
+    height: 88,
+    position: 'relative',
+  },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     backgroundColor: colors.upcomingBackground,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
-    fontSize: 42,
+    fontSize: 46,
     color: colors.primary,
+  },
+  cameraButton: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.backgroundElement,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraIcon: {
+    fontSize: 17,
+    color: '#FFFFFF',
+  },
+  changePhotoText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 12,
   },
   loading: {
     marginTop: 18,
@@ -291,9 +771,72 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
+  card: {
+    backgroundColor: colors.backgroundElement,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+    marginBottom: 26,
+  },
+  option: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  optionContent: {
+    flex: 1,
+    gap: 3,
+  },
+  optionTitle: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 15,
+    color: colors.text,
+  },
+  optionDescription: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  optionIcon: {
+    fontSize: 22,
+    color: colors.primary,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  statusActive: {
+    backgroundColor: colors.backgroundSelected,
+  },
+  statusInactive: {
+    backgroundColor: colors.background,
+  },
+  statusText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 12,
+  },
+  statusActiveText: {
+    color: colors.primary,
+  },
+  statusInactiveText: {
+    color: colors.textSecondary,
+  },
   separator: {
     height: 1,
     backgroundColor: colors.border,
+  },
+  descriptionContainer: {
+    paddingVertical: 16,
+  },
+  description: {
+    fontFamily: 'Fredoka',
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 20,
   },
   errorContainer: {
     backgroundColor: colors.backgroundElement,
@@ -319,21 +862,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
   },
-  option: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  optionText: {
-    fontFamily: 'FredokaMedium',
-    fontSize: 15,
-    color: colors.text,
-  },
-  arrow: {
-    fontSize: 24,
-    color: colors.textSecondary,
-  },
   logoutButton: {
     minHeight: 52,
     borderRadius: 12,
@@ -343,16 +871,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 4,
   },
-  logoutButtonText: {
+  disabledButton: {
+    opacity: 0.5,
+  },
+  logoutText: {
     fontFamily: 'FredokaMedium',
     fontSize: 16,
     color: colors.overdueText,
   },
-  version: {
+  footer: {
     fontFamily: 'Fredoka',
     fontSize: 12,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 22,
   },
 });

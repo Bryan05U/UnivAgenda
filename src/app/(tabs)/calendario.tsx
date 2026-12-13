@@ -25,6 +25,10 @@ import {
   type EstadoEvento,
   type Evento,
 } from '@/services/eventos';
+import {
+  cancelarRecordatorios,
+  programarRecordatoriosEvento,
+} from '@/services/notificaciones';
 import { loadData, StorageKeys } from '@/storage/appStorage';
 
 const colors = Colors.light;
@@ -321,8 +325,12 @@ export default function CalendarScreen() {
           eventos = await obtenerEventos();
         }
       }
-
+      // Sincronizar los recordatorios de los eventos existentes.
+      for (const evento of eventos) {
+        await actualizarNotificacionEvento(evento);
+      }
       setCalendarEvents(eventos);
+      
     } catch {
       setCalendarEvents([]);
       setError(
@@ -332,6 +340,23 @@ export default function CalendarScreen() {
       setLoading(false);
     }
   }, []);
+
+  async function actualizarNotificacionEvento(evento: Evento) {
+    try {
+      await programarRecordatoriosEvento({
+        ...evento,
+        subject: evento.subject.replace(
+          /^(Actividad|Evaluación) · /,
+          ''
+        ),
+      });
+    } catch (error) {
+      console.warn(
+        'No se pudo actualizar el recordatorio del evento:',
+        error
+      );
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -488,7 +513,7 @@ export default function CalendarScreen() {
             event._id === editingEvent._id ? actualizado : event
           )
         );
-
+        await actualizarNotificacionEvento(actualizado);
         Alert.alert(
           '¡Actividad actualizada!',
           'Los cambios se guardaron correctamente.'
@@ -497,7 +522,7 @@ export default function CalendarScreen() {
         const nuevoEvento = await crearEvento(datosEvento);
 
         setCalendarEvents((current) => [...current, nuevoEvento]);
-
+        await actualizarNotificacionEvento(nuevoEvento);
         Alert.alert(
           '¡Actividad agregada!',
           'La actividad se guardó correctamente.'
@@ -542,6 +567,7 @@ export default function CalendarScreen() {
           item._id === event._id ? actualizado : item
         )
       );
+      await actualizarNotificacionEvento(actualizado);
     } catch {
       Alert.alert(
         'No se pudo actualizar',
@@ -571,6 +597,16 @@ export default function CalendarScreen() {
               setCalendarEvents((current) =>
                 current.filter((item) => item._id !== event._id)
               );
+
+              try {
+                await cancelarRecordatorios('evento', event._id);
+              } catch (error) {
+                console.warn(
+                  'No se pudieron cancelar los recordatorios del evento:',
+                  error
+                );
+              }
+
             } catch {
               Alert.alert(
                 'No se pudo eliminar',
