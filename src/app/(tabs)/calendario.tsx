@@ -1,10 +1,12 @@
 import { Feather } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -104,9 +106,7 @@ function convertirFechaAPI(fecha: string): string {
     fechaValida.getUTCMonth() !== mes - 1 ||
     fechaValida.getUTCFullYear() !== anio
   ) {
-    throw new Error(
-      'Ingresa una fecha válida en formato DD/MM/AAAA.'
-    );
+    throw new Error('Ingresa una fecha válida en formato DD/MM/AAAA.');
   }
 
   return fechaValida.toISOString();
@@ -150,6 +150,50 @@ function convertirFechaTexto(fecha: string): Date | null {
   }
 
   return resultado;
+}
+
+function obtenerFechaPicker(fecha: string): Date {
+  const fechaValida = convertirFechaTexto(fecha);
+
+  if (!fechaValida) {
+    return new Date();
+  }
+
+  return new Date(
+    fechaValida.getUTCFullYear(),
+    fechaValida.getUTCMonth(),
+    fechaValida.getUTCDate(),
+    12
+  );
+}
+
+function formatearFechaPicker(fecha: Date): string {
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const anio = fecha.getFullYear();
+
+  return `${dia}/${mes}/${anio}`;
+}
+
+function obtenerFechaHora(hora: string): Date {
+  const [horas, minutos] = hora.split(':').map(Number);
+  const fecha = new Date();
+
+  fecha.setHours(
+    Number.isNaN(horas) ? 12 : horas,
+    Number.isNaN(minutos) ? 0 : minutos,
+    0,
+    0
+  );
+
+  return fecha;
+}
+
+function formatearHoraPicker(fecha: Date): string {
+  const horas = String(fecha.getHours()).padStart(2, '0');
+  const minutos = String(fecha.getMinutes()).padStart(2, '0');
+
+  return `${horas}:${minutos}`;
 }
 
 function obtenerCantidadDias(year: number, month: number) {
@@ -199,6 +243,9 @@ export default function CalendarScreen() {
   const [newStatus, setNewStatus] =
     useState<EstadoEvento>('Pendiente');
 
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+
   const [formErrors, setFormErrors] = useState<EventFormErrors>({});
 
   const year = viewMonth.getFullYear();
@@ -237,6 +284,11 @@ export default function CalendarScreen() {
 
   const totalEvents = calendarEvents.length;
 
+  const closePickers = () => {
+    setShowDatePicker(false);
+    setShowTimePicker(false);
+  };
+
   const loadEvents = useCallback(async () => {
     try {
       setLoading(true);
@@ -274,7 +326,7 @@ export default function CalendarScreen() {
     } catch {
       setCalendarEvents([]);
       setError(
-          'No pudimos cargar las actividades. Comprueba tu conexión e inténtalo nuevamente.'
+        'No pudimos cargar las actividades. Comprueba tu conexión e inténtalo nuevamente.'
       );
     } finally {
       setLoading(false);
@@ -299,6 +351,7 @@ export default function CalendarScreen() {
   }
 
   function openModal() {
+    closePickers();
     setEditingEvent(null);
     setNewTitle('');
     setNewSubject('');
@@ -314,6 +367,7 @@ export default function CalendarScreen() {
   }
 
   function openEditModal(event: Evento) {
+    closePickers();
     setEditingEvent(event);
     setNewTitle(event.title);
 
@@ -363,10 +417,46 @@ export default function CalendarScreen() {
     return Object.keys(errors).length === 0;
   }
 
+  function handleDateChange(_event: unknown, selectedDate?: Date) {
+    if (selectedDate) {
+      setNewDate(formatearFechaPicker(selectedDate));
+
+      if (formErrors.date) {
+        setFormErrors((current) => ({
+          ...current,
+          date: undefined,
+        }));
+      }
+    }
+
+    if (Platform.OS === 'android') {
+      setShowDatePicker(false);
+    }
+  }
+
+  function handleTimeChange(_event: unknown, selectedDate?: Date) {
+    if (selectedDate) {
+      setNewTime(formatearHoraPicker(selectedDate));
+
+      if (formErrors.time) {
+        setFormErrors((current) => ({
+          ...current,
+          time: undefined,
+        }));
+      }
+    }
+
+    if (Platform.OS === 'android') {
+      setShowTimePicker(false);
+    }
+  }
+
   async function addEvent() {
     if (!validateEventForm()) {
       return;
     }
+
+    closePickers();
 
     try {
       setSaving(true);
@@ -658,7 +748,9 @@ export default function CalendarScreen() {
             <Text style={styles.emptyTitle}>
               No se pudo cargar el calendario
             </Text>
-            <Text style={styles.emptyText}>{error}</Text>
+            <Text style={[styles.emptyText, styles.errorText]}>
+              {error}
+            </Text>
 
             <Pressable
               style={styles.retryButton}
@@ -814,6 +906,7 @@ export default function CalendarScreen() {
         animationType="slide"
         onRequestClose={() => {
           if (!saving) {
+            closePickers();
             setModalVisible(false);
             setEditingEvent(null);
           }
@@ -890,64 +983,135 @@ export default function CalendarScreen() {
               ) : null}
 
               <Text style={styles.inputLabel}>Fecha</Text>
-              <TextInput
+
+              <Pressable
                 style={[
-                  styles.input,
+                  styles.dateTimeButton,
                   formErrors.date && styles.inputError,
                 ]}
-                placeholder="DD/MM/AAAA"
-                placeholderTextColor={colors.textSecondary}
-                value={newDate}
-                onChangeText={(value) => {
-                  setNewDate(value);
-
-                  if (formErrors.date) {
-                    setFormErrors((current) => ({
-                      ...current,
-                      date: undefined,
-                    }));
-                  }
+                onPress={() => {
+                  setShowTimePicker(false);
+                  setShowDatePicker(true);
                 }}
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-              />
+                accessibilityRole="button"
+                accessibilityLabel="Seleccionar fecha"
+              >
+                <Text
+                  style={[
+                    styles.dateTimeButtonText,
+                    !newDate && styles.dateTimeButtonPlaceholder,
+                  ]}
+                >
+                  {newDate || 'Seleccionar fecha'}
+                </Text>
+
+                <Feather
+                  name="calendar"
+                  size={19}
+                  color={colors.primary}
+                />
+              </Pressable>
+
               {formErrors.date ? (
                 <Text style={styles.inputErrorText}>
                   {formErrors.date}
                 </Text>
               ) : (
                 <Text style={styles.helperText}>
-                  Formato: día/mes/año. Ejemplo: 13/12/2026.
+                  Selecciona el día de tu actividad.
                 </Text>
               )}
 
+              {showDatePicker && (
+                <View style={styles.pickerContainer}>
+                  <DateTimePicker
+                    value={obtenerFechaPicker(newDate)}
+                    mode="date"
+                    display={
+                      Platform.OS === 'ios' ? 'spinner' : 'calendar'
+                    }
+                    onValueChange={handleDateChange}
+                    onDismiss={() => setShowDatePicker(false)}
+                  />
+
+                  {Platform.OS === 'ios' && (
+                    <Pressable
+                      style={styles.pickerDoneButton}
+                      onPress={() => setShowDatePicker(false)}
+                    >
+                      <Text style={styles.pickerDoneText}>
+                        Listo
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
               <Text style={styles.inputLabel}>Hora</Text>
-              <TextInput
+
+              <Pressable
                 style={[
-                  styles.input,
+                  styles.dateTimeButton,
                   formErrors.time && styles.inputError,
                 ]}
-                placeholder="HH:MM"
-                placeholderTextColor={colors.textSecondary}
-                value={newTime}
-                onChangeText={(value) => {
-                  setNewTime(value);
-
-                  if (formErrors.time) {
-                    setFormErrors((current) => ({
-                      ...current,
-                      time: undefined,
-                    }));
-                  }
+                onPress={() => {
+                  setShowDatePicker(false);
+                  setShowTimePicker(true);
                 }}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-              />
+                accessibilityRole="button"
+                accessibilityLabel="Seleccionar hora"
+              >
+                <Text
+                  style={[
+                    styles.dateTimeButtonText,
+                    !newTime && styles.dateTimeButtonPlaceholder,
+                  ]}
+                >
+                  {newTime || 'Seleccionar hora'}
+                </Text>
+
+                <Feather
+                  name="clock"
+                  size={19}
+                  color={colors.primary}
+                />
+              </Pressable>
+
               {formErrors.time ? (
                 <Text style={styles.inputErrorText}>
                   {formErrors.time}
                 </Text>
-              ) : null}
+              ) : (
+                <Text style={styles.helperText}>
+                  Selecciona la hora de tu actividad.
+                </Text>
+              )}
+
+              {showTimePicker && (
+                <View style={styles.pickerContainer}>
+                  <DateTimePicker
+                    value={obtenerFechaHora(newTime)}
+                    mode="time"
+                    display={
+                      Platform.OS === 'ios' ? 'spinner' : 'clock'
+                    }
+                    is24Hour
+                    onValueChange={handleTimeChange}
+                    onDismiss={() => setShowTimePicker(false)}
+                  />
+
+                  {Platform.OS === 'ios' && (
+                    <Pressable
+                      style={styles.pickerDoneButton}
+                      onPress={() => setShowTimePicker(false)}
+                    >
+                      <Text style={styles.pickerDoneText}>
+                        Listo
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
 
               <Text style={styles.inputLabel}>Estado</Text>
               <View style={styles.statusOptions}>
@@ -997,6 +1161,7 @@ export default function CalendarScreen() {
               <Pressable
                 style={styles.cancelButton}
                 onPress={() => {
+                  closePickers();
                   setModalVisible(false);
                   setEditingEvent(null);
                   setFormErrors({});
@@ -1357,6 +1522,44 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.background,
   },
+  dateTimeButton: {
+    minHeight: 50,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    backgroundColor: colors.background,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dateTimeButtonText: {
+    fontFamily: 'Fredoka',
+    fontSize: 15,
+    color: colors.text,
+  },
+  dateTimeButtonPlaceholder: {
+    color: colors.textSecondary,
+  },
+  pickerContainer: {
+    marginTop: 8,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
+  },
+  pickerDoneButton: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.backgroundSelected,
+    borderRadius: 10,
+    margin: 8,
+  },
+  pickerDoneText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 15,
+    color: colors.primary,
+  },
   inputError: {
     borderColor: colors.overdueText,
   },
@@ -1420,5 +1623,8 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaMedium',
     fontSize: 15,
     color: colors.textSecondary,
+  },
+  errorText: {
+    color: '#D32F2F',
   },
 });

@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -58,6 +59,27 @@ function normalizeSubject(subject: Asignatura): Subject {
   };
 }
 
+function obtenerFechaHora(hora: string): Date {
+  const [horas, minutos] = hora.split(':').map(Number);
+  const fecha = new Date();
+
+  fecha.setHours(
+    Number.isNaN(horas) ? 12 : horas,
+    Number.isNaN(minutos) ? 0 : minutos,
+    0,
+    0
+  );
+
+  return fecha;
+}
+
+function formatearHoraPicker(fecha: Date): string {
+  const horas = String(fecha.getHours()).padStart(2, '0');
+  const minutos = String(fecha.getMinutes()).padStart(2, '0');
+
+  return `${horas}:${minutos}`;
+}
+
 export default function AsignaturasScreen() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +97,8 @@ export default function AsignaturasScreen() {
   const [newDay, setNewDay] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newRoom, setNewRoom] = useState('');
+
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   const [formErrors, setFormErrors] = useState<FormErrors>({});
 
@@ -121,6 +145,7 @@ export default function AsignaturasScreen() {
     setNewRoom('');
     setEditingId(null);
     setFormErrors({});
+    setShowTimePicker(false);
   }
 
   function openNewSubject() {
@@ -137,7 +162,25 @@ export default function AsignaturasScreen() {
     setNewTime(subject.time);
     setNewRoom(subject.room);
     setFormErrors({});
+    setShowTimePicker(false);
     setModalVisible(true);
+  }
+
+  function handleTimeChange(_event: unknown, selectedDate?: Date) {
+    if (selectedDate) {
+      setNewTime(formatearHoraPicker(selectedDate));
+
+      if (formErrors.time) {
+        setFormErrors((current) => ({
+          ...current,
+          time: undefined,
+        }));
+      }
+    }
+
+    if (Platform.OS === 'android') {
+      setShowTimePicker(false);
+    }
   }
 
   async function saveSubject() {
@@ -186,6 +229,7 @@ export default function AsignaturasScreen() {
 
     try {
       setSaving(true);
+      setShowTimePicker(false);
 
       if (editingId) {
         const actualizada = await actualizarAsignatura(
@@ -564,27 +608,67 @@ export default function AsignaturasScreen() {
               )}
 
               <Text style={styles.inputLabel}>Hora de inicio</Text>
-              <TextInput
+
+              <Pressable
                 style={[
-                  styles.input,
+                  styles.dateTimeButton,
                   formErrors.time && styles.inputError,
                 ]}
-                placeholder="Ej. 09:30"
-                placeholderTextColor={colors.textSecondary}
-                value={newTime}
-                onChangeText={(value) => {
-                  setNewTime(value);
-                  setFormErrors((current) => ({
-                    ...current,
-                    time: undefined,
-                  }));
+                onPress={() => {
+                  setShowTimePicker((current) => !current);
                 }}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-                editable={!saving}
-              />
-              {formErrors.time && (
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel="Seleccionar hora de inicio"
+              >
+                <Text
+                  style={[
+                    styles.dateTimeButtonText,
+                    !newTime && styles.dateTimeButtonPlaceholder,
+                  ]}
+                >
+                  {newTime || 'Seleccionar hora'}
+                </Text>
+
+                <Feather
+                  name="clock"
+                  size={19}
+                  color={colors.primary}
+                />
+              </Pressable>
+
+              {formErrors.time ? (
                 <Text style={styles.fieldError}>{formErrors.time}</Text>
+              ) : (
+                <Text style={styles.helperText}>
+                  Selecciona la hora de inicio de tu asignatura.
+                </Text>
+              )}
+
+              {showTimePicker && (
+                <View style={styles.pickerContainer}>
+                  <DateTimePicker
+                    value={obtenerFechaHora(newTime)}
+                    mode="time"
+                    display={
+                      Platform.OS === 'ios' ? 'spinner' : 'clock'
+                    }
+                    is24Hour
+                    onValueChange={handleTimeChange}
+                    onDismiss={() => setShowTimePicker(false)}
+                  />
+
+                  {Platform.OS === 'ios' && (
+                    <Pressable
+                      style={styles.pickerDoneButton}
+                      onPress={() => setShowTimePicker(false)}
+                    >
+                      <Text style={styles.pickerDoneText}>
+                        Listo
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
               )}
 
               <Text style={styles.inputLabel}>Sala</Text>
@@ -897,6 +981,52 @@ const styles = StyleSheet.create({
     fontFamily: 'Fredoka',
     fontSize: 15,
     color: colors.text,
+    marginBottom: 14,
+  },
+  dateTimeButton: {
+    minHeight: 48,
+    backgroundColor: colors.backgroundElement,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dateTimeButtonText: {
+    fontFamily: 'Fredoka',
+    fontSize: 15,
+    color: colors.text,
+  },
+  dateTimeButtonPlaceholder: {
+    color: colors.textSecondary,
+  },
+  pickerContainer: {
+    marginTop: 8,
+    marginBottom: 14,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
+  },
+  pickerDoneButton: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.backgroundSelected,
+    borderRadius: 10,
+    margin: 8,
+  },
+  pickerDoneText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 15,
+    color: colors.primary,
+  },
+  helperText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 5,
     marginBottom: 14,
   },
   inputError: {

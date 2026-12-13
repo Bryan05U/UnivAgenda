@@ -47,9 +47,7 @@ type Task = {
 };
 
 type Filter = 'Todas' | 'Pendientes' | 'Completadas';
-
 type TaskField = 'title' | 'subject' | 'date' | 'time';
-
 type TaskErrors = Partial<Record<TaskField, string>>;
 
 const initialTasks: Task[] = [
@@ -103,9 +101,7 @@ function convertirFechaAPI(fecha: string): string {
     fechaValida.getUTCMonth() !== mes - 1 ||
     fechaValida.getUTCFullYear() !== anio
   ) {
-    throw new Error(
-      'Ingresa una fecha válida en formato DD/MM/AAAA.',
-    );
+    throw new Error('Ingresa una fecha válida en formato DD/MM/AAAA.');
   }
 
   return fechaValida.toISOString();
@@ -154,7 +150,6 @@ function prepararTareaAPI(task: Task) {
 
 function obtenerFechaHora(hora: string): Date {
   const fecha = new Date();
-
   const coincidencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hora);
 
   if (coincidencia) {
@@ -169,6 +164,36 @@ function obtenerFechaHora(hora: string): Date {
   }
 
   return fecha;
+}
+
+function obtenerFechaPicker(fecha: string): Date {
+  const coincidencia = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fecha);
+
+  if (coincidencia) {
+    const dia = Number(coincidencia[1]);
+    const mes = Number(coincidencia[2]);
+    const anio = Number(coincidencia[3]);
+
+    const seleccionada = new Date(anio, mes - 1, dia);
+
+    if (
+      seleccionada.getDate() === dia &&
+      seleccionada.getMonth() === mes - 1 &&
+      seleccionada.getFullYear() === anio
+    ) {
+      return seleccionada;
+    }
+  }
+
+  return new Date();
+}
+
+function formatearFechaPicker(fecha: Date): string {
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const anio = fecha.getFullYear();
+
+  return `${dia}/${mes}/${anio}`;
 }
 
 export default function TasksScreen() {
@@ -192,17 +217,20 @@ export default function TasksScreen() {
   const [newImageUri, setNewImageUri] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<TaskErrors>({});
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+
+  function closePickers() {
+    setShowDatePicker(false);
+    setShowTimePicker(false);
+  }
 
   function clearTaskError(field: TaskField) {
     setFieldErrors((current) => {
-      if (!current[field]) {
-        return current;
-      }
+      if (!current[field]) return current;
 
       const updated = { ...current };
       delete updated[field];
-
       return updated;
     });
   }
@@ -280,9 +308,7 @@ export default function TasksScreen() {
   async function toggleTask(id: string) {
     const tarea = tasks.find((item) => item.id === id);
 
-    if (!tarea || busyTaskId) {
-      return;
-    }
+    if (!tarea || busyTaskId) return;
 
     try {
       setBusyTaskId(id);
@@ -307,27 +333,20 @@ export default function TasksScreen() {
   }
 
   function deleteTask(id: string) {
-    if (busyTaskId) {
-      return;
-    }
+    if (busyTaskId) return;
 
     Alert.alert(
       'Eliminar tarea',
       '¿Estás seguro de que deseas eliminar esta tarea?',
       [
-        {
-          text: 'Cancelar',
-          style: 'cancel',
-        },
+        { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
             try {
               setBusyTaskId(id);
-
               await eliminarTarea(id);
-
               setTasks((current) =>
                 current.filter((task) => task.id !== id),
               );
@@ -355,14 +374,12 @@ export default function TasksScreen() {
     setNewPriority('media');
     setNewImageUri(null);
     setFieldErrors({});
-    setShowTimePicker(false);
+    closePickers();
     setModalVisible(true);
   }
 
   function openEditModal(task: Task) {
-    if (busyTaskId || saving) {
-      return;
-    }
+    if (busyTaskId || saving) return;
 
     setEditingTaskId(task.id);
     setNewTitle(task.title);
@@ -373,14 +390,12 @@ export default function TasksScreen() {
     setNewPriority(task.priority ?? 'media');
     setNewImageUri(task.imageUrl || null);
     setFieldErrors({});
-    setShowTimePicker(false);
+    closePickers();
     setModalVisible(true);
   }
 
   async function saveTask() {
-    if (saving) {
-      return;
-    }
+    if (saving) return;
 
     const errors: TaskErrors = {};
 
@@ -412,9 +427,7 @@ export default function TasksScreen() {
 
     setFieldErrors(errors);
 
-    if (Object.keys(errors).length > 0) {
-      return;
-    }
+    if (Object.keys(errors).length > 0) return;
 
     try {
       setSaving(true);
@@ -446,9 +459,7 @@ export default function TasksScreen() {
         );
 
         if (!tareaActual) {
-          throw new Error(
-            'No se encontró la tarea que deseas editar.',
-          );
+          throw new Error('No se encontró la tarea que deseas editar.');
         }
 
         const tareaActualizada = await actualizarTarea(editingTaskId, {
@@ -487,7 +498,7 @@ export default function TasksScreen() {
       setModalVisible(false);
       setEditingTaskId(null);
       setFieldErrors({});
-      setShowTimePicker(false);
+      closePickers();
     } catch {
       Alert.alert(
         'No se pudo guardar',
@@ -738,9 +749,7 @@ export default function TasksScreen() {
                   size="large"
                   color={colors.primary}
                 />
-                <Text style={styles.emptyText}>
-                  Cargando tareas...
-                </Text>
+                <Text style={styles.emptyText}>Cargando tareas...</Text>
               </>
             ) : loadError ? (
               <>
@@ -752,9 +761,7 @@ export default function TasksScreen() {
                   style={styles.retryButton}
                   onPress={loadTasks}
                 >
-                  <Text style={styles.retryButtonText}>
-                    Reintentar
-                  </Text>
+                  <Text style={styles.retryButtonText}>Reintentar</Text>
                 </Pressable>
               </>
             ) : (
@@ -786,7 +793,7 @@ export default function TasksScreen() {
         animationType="slide"
         onRequestClose={() => {
           if (!saving) {
-            setShowTimePicker(false);
+            closePickers();
             setModalVisible(false);
           }
         }}
@@ -906,47 +913,106 @@ export default function TasksScreen() {
 
               <Text style={styles.inputLabel}>Prioridad</Text>
               <View style={styles.priorityOptions}>
-                {(['baja', 'media', 'alta'] as Prioridad[]).map((priority) => (
-                  <Pressable
-                    key={priority}
-                    style={[
-                      styles.priorityOption,
-                      newPriority === priority && styles.priorityOptionSelected,
-                      saving && styles.disabledButton,
-                    ]}
-                    onPress={() => setNewPriority(priority)}
-                    disabled={saving}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: newPriority === priority }}
-                  >
-                    <Text
+                {(['baja', 'media', 'alta'] as Prioridad[]).map(
+                  (priority) => (
+                    <Pressable
+                      key={priority}
                       style={[
-                        styles.priorityOptionText,
-                        newPriority === priority && styles.priorityOptionTextSelected,
+                        styles.priorityOption,
+                        newPriority === priority &&
+                          styles.priorityOptionSelected,
+                        saving && styles.disabledButton,
                       ]}
+                      onPress={() => setNewPriority(priority)}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected: newPriority === priority,
+                      }}
                     >
-                      {priority.charAt(0).toUpperCase() + priority.slice(1)}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={[
+                          styles.priorityOptionText,
+                          newPriority === priority &&
+                            styles.priorityOptionTextSelected,
+                        ]}
+                      >
+                        {priority.charAt(0).toUpperCase() +
+                          priority.slice(1)}
+                      </Text>
+                    </Pressable>
+                  ),
+                )}
               </View>
 
               <Text style={styles.inputLabel}>Fecha de entrega</Text>
-              <TextInput
+
+              <Pressable
                 style={[
                   styles.input,
+                  styles.timePickerButton,
                   fieldErrors.date && styles.inputError,
                 ]}
-                placeholder="DD/MM/AAAA"
-                placeholderTextColor={colors.textSecondary}
-                value={newDate}
-                onChangeText={(value) => {
-                  setNewDate(value);
-                  clearTaskError('date');
+                onPress={() => {
+                  if (!saving) {
+                    setShowTimePicker(false);
+                    setShowDatePicker(true);
+                  }
                 }}
-                editable={!saving}
-                maxLength={10}
-              />
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Seleccionar fecha de entrega. Fecha actual: ${newDate || 'Sin seleccionar'}`}
+              >
+                <Text
+                  style={[
+                    styles.timePickerText,
+                    !newDate && styles.timePickerPlaceholder,
+                  ]}
+                >
+                  {newDate || 'Seleccionar fecha'}
+                </Text>
+
+                <Feather
+                  name="calendar"
+                  size={20}
+                  color={colors.primary}
+                />
+              </Pressable>
+
+              {showDatePicker && (
+                <>
+                  <DateTimePicker
+                    value={obtenerFechaPicker(newDate)}
+                    mode="date"
+                    display={
+                      Platform.OS === 'ios' ? 'spinner' : 'calendar'
+                    }
+                    onValueChange={(_event, selectedDate) => {
+                      if (!selectedDate) return;
+
+                      setNewDate(formatearFechaPicker(selectedDate));
+                      clearTaskError('date');
+
+                      if (Platform.OS === 'android') {
+                        setShowDatePicker(false);
+                      }
+                    }}
+                    onDismiss={() => setShowDatePicker(false)}
+                  />
+
+                  {Platform.OS === 'ios' && (
+                    <Pressable
+                      style={styles.timePickerDone}
+                      onPress={() => setShowDatePicker(false)}
+                    >
+                      <Text style={styles.timePickerDoneText}>
+                        Listo
+                      </Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+
               {fieldErrors.date ? (
                 <Text style={styles.inputErrorText}>
                   {fieldErrors.date}
@@ -963,6 +1029,7 @@ export default function TasksScreen() {
                 ]}
                 onPress={() => {
                   if (!saving) {
+                    setShowDatePicker(false);
                     setShowTimePicker(true);
                   }
                 }}
@@ -991,26 +1058,29 @@ export default function TasksScreen() {
                   <DateTimePicker
                     value={obtenerFechaHora(newTime)}
                     mode="time"
-                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    display={
+                      Platform.OS === 'ios' ? 'spinner' : 'clock'
+                    }
                     is24Hour
-                    onChange={(event, selectedDate) => {
+                    onValueChange={(_event, selectedDate) => {
+                      if (!selectedDate) return;
+
+                      const hours = String(
+                        selectedDate.getHours(),
+                      ).padStart(2, '0');
+
+                      const minutes = String(
+                        selectedDate.getMinutes(),
+                      ).padStart(2, '0');
+
+                      setNewTime(`${hours}:${minutes}`);
+                      clearTaskError('time');
+
                       if (Platform.OS === 'android') {
                         setShowTimePicker(false);
                       }
-
-                      if (event.type === 'set' && selectedDate) {
-                        const hours = String(
-                          selectedDate.getHours(),
-                        ).padStart(2, '0');
-
-                        const minutes = String(
-                          selectedDate.getMinutes(),
-                        ).padStart(2, '0');
-
-                        setNewTime(`${hours}:${minutes}`);
-                        clearTaskError('time');
-                      }
                     }}
+                    onDismiss={() => setShowTimePicker(false)}
                   />
 
                   {Platform.OS === 'ios' && (
@@ -1055,7 +1125,7 @@ export default function TasksScreen() {
               <Pressable
                 style={styles.cancelButton}
                 onPress={() => {
-                  setShowTimePicker(false);
+                  closePickers();
                   setModalVisible(false);
                 }}
                 disabled={saving}
