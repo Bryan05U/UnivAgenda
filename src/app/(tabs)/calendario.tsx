@@ -40,6 +40,7 @@ type CalendarEvents = Record<
 type EventFormErrors = {
   title?: string;
   subject?: string;
+  date?: string;
   time?: string;
 };
 
@@ -81,25 +82,96 @@ const monthFormatter = new Intl.DateTimeFormat('es-CL', {
 });
 
 function obtenerFechaISO(year: number, month: number, day: number) {
-  return new Date(year, month, day, 12).toISOString();
+  return new Date(Date.UTC(year, month, day, 12)).toISOString();
+}
+
+function convertirFechaAPI(fecha: string): string {
+  const partes = fecha.split('/');
+
+  if (partes.length !== 3) {
+    throw new Error('La fecha debe tener formato DD/MM/AAAA.');
+  }
+
+  const [dia, mes, anio] = partes.map(Number);
+  const fechaValida = new Date(Date.UTC(anio, mes - 1, dia));
+
+  if (
+    !dia ||
+    !mes ||
+    !anio ||
+    fechaValida.getUTCDate() !== dia ||
+    fechaValida.getUTCMonth() !== mes - 1 ||
+    fechaValida.getUTCFullYear() !== anio
+  ) {
+    throw new Error(
+      'Ingresa una fecha válida en formato DD/MM/AAAA.'
+    );
+  }
+
+  return fechaValida.toISOString();
+}
+
+function convertirFechaPantalla(fecha: string): string {
+  const valor = new Date(fecha);
+
+  if (Number.isNaN(valor.getTime())) {
+    return '';
+  }
+
+  const dia = String(valor.getUTCDate()).padStart(2, '0');
+  const mes = String(valor.getUTCMonth() + 1).padStart(2, '0');
+  const anio = valor.getUTCFullYear();
+
+  return `${dia}/${mes}/${anio}`;
+}
+
+function convertirFechaTexto(fecha: string): Date | null {
+  const partes = fecha.split('/');
+
+  if (partes.length !== 3) {
+    return null;
+  }
+
+  const [dia, mes, anio] = partes.map(Number);
+
+  if (!dia || !mes || !anio) {
+    return null;
+  }
+
+  const resultado = new Date(Date.UTC(anio, mes - 1, dia));
+
+  if (
+    resultado.getUTCDate() !== dia ||
+    resultado.getUTCMonth() !== mes - 1 ||
+    resultado.getUTCFullYear() !== anio
+  ) {
+    return null;
+  }
+
+  return resultado;
 }
 
 function obtenerCantidadDias(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate();
 }
 
-function coincideFecha(event: Evento, year: number, month: number, day: number) {
+function coincideFecha(
+  event: Evento,
+  year: number,
+  month: number,
+  day: number
+) {
   const fecha = new Date(event.date);
 
   return (
-    fecha.getFullYear() === year &&
-    fecha.getMonth() === month &&
-    fecha.getDate() === day
+    fecha.getUTCFullYear() === year &&
+    fecha.getUTCMonth() === month &&
+    fecha.getUTCDate() === day
   );
 }
 
 function obtenerDiaEvento(event: Evento) {
-  return new Date(event.date).getDate();
+  return new Date(event.date).getUTCDate();
 }
 
 export default function CalendarScreen() {
@@ -116,8 +188,11 @@ export default function CalendarScreen() {
   const [saving, setSaving] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<Evento | null>(null);
+
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('');
+  const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newStatus, setNewStatus] =
     useState<EstadoEvento>('Pendiente');
@@ -133,7 +208,6 @@ export default function CalendarScreen() {
 
   const cantidadDias = obtenerCantidadDias(year, month);
 
-  // El calendario comienza la semana en lunes.
   const firstDayOffset =
     (new Date(year, month, 1).getDay() + 6) % 7;
 
@@ -152,8 +226,8 @@ export default function CalendarScreen() {
         const fecha = new Date(event.date);
 
         return (
-          fecha.getFullYear() === year &&
-          fecha.getMonth() === month
+          fecha.getUTCFullYear() === year &&
+          fecha.getUTCMonth() === month
         );
       })
       .map(obtenerDiaEvento)
@@ -168,7 +242,6 @@ export default function CalendarScreen() {
 
       let eventos = await obtenerEventos();
 
-      // Si MongoDB está vacío, migramos las actividades locales.
       if (eventos.length === 0) {
         const storedEvents = await loadData<CalendarEvents>(
           StorageKeys.calendarEvents,
@@ -226,10 +299,31 @@ export default function CalendarScreen() {
   }
 
   function openModal() {
+    setEditingEvent(null);
     setNewTitle('');
     setNewSubject('');
+    setNewDate(
+      convertirFechaPantalla(
+        obtenerFechaISO(year, month, selectedDay)
+      )
+    );
     setNewTime('');
     setNewStatus('Pendiente');
+    setFormErrors({});
+    setModalVisible(true);
+  }
+
+  function openEditModal(event: Evento) {
+    setEditingEvent(event);
+    setNewTitle(event.title);
+
+    setNewSubject(
+      event.subject.replace(/^(Actividad|Evaluación) · /, '')
+    );
+
+    setNewDate(convertirFechaPantalla(event.date));
+    setNewTime(event.time);
+    setNewStatus(event.status);
     setFormErrors({});
     setModalVisible(true);
   }
@@ -239,6 +333,7 @@ export default function CalendarScreen() {
 
     const title = newTitle.trim();
     const subject = newSubject.trim();
+    const date = newDate.trim();
     const time = newTime.trim();
 
     if (!title) {
@@ -249,10 +344,18 @@ export default function CalendarScreen() {
       errors.subject = 'Este campo es obligatorio.';
     }
 
+    if (!date) {
+      errors.date = 'La fecha es obligatoria.';
+    } else if (!convertirFechaTexto(date)) {
+      errors.date =
+        'Ingresa una fecha válida en formato DD/MM/AAAA.';
+    }
+
     if (!time) {
       errors.time = 'Este campo es obligatorio.';
     } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-      errors.time = 'Ingresa una hora válida entre 00:00 y 23:59 (HH:MM).';
+      errors.time =
+        'Ingresa una hora válida entre 00:00 y 23:59 (HH:MM).';
     }
 
     setFormErrors(errors);
@@ -268,25 +371,64 @@ export default function CalendarScreen() {
     try {
       setSaving(true);
 
-      const nuevoEvento = await crearEvento({
+      const fechaISO = convertirFechaAPI(newDate.trim());
+      const fechaSeleccionada = new Date(fechaISO);
+
+      const prefijo = editingEvent
+        ? editingEvent.subject.match(/^(Actividad|Evaluación) · /)?.[1] ??
+          'Actividad'
+        : 'Actividad';
+
+      const datosEvento = {
         title: newTitle.trim(),
-        subject: `Actividad · ${newSubject.trim()}`,
-        date: obtenerFechaISO(year, month, selectedDay),
+        subject: `${prefijo} · ${newSubject.trim()}`,
+        date: fechaISO,
         time: newTime.trim(),
         status: newStatus,
-      });
+      };
 
-      setCalendarEvents((current) => [...current, nuevoEvento]);
-      setModalVisible(false);
-      setFormErrors({});
+      if (editingEvent) {
+        const actualizado = await actualizarEvento(
+          editingEvent._id,
+          datosEvento
+        );
 
-      Alert.alert(
-        '¡Actividad agregada!',
-        `Se agregó al ${selectedDay} de ${monthName}.`
+        setCalendarEvents((current) =>
+          current.map((event) =>
+            event._id === editingEvent._id ? actualizado : event
+          )
+        );
+
+        Alert.alert(
+          '¡Actividad actualizada!',
+          'Los cambios se guardaron correctamente.'
+        );
+      } else {
+        const nuevoEvento = await crearEvento(datosEvento);
+
+        setCalendarEvents((current) => [...current, nuevoEvento]);
+
+        Alert.alert(
+          '¡Actividad agregada!',
+          'La actividad se guardó correctamente.'
+        );
+      }
+
+      setViewMonth(
+        new Date(
+          fechaSeleccionada.getUTCFullYear(),
+          fechaSeleccionada.getUTCMonth(),
+          1
+        )
       );
+      setSelectedDay(fechaSeleccionada.getUTCDate());
+
+      setModalVisible(false);
+      setEditingEvent(null);
+      setFormErrors({});
     } catch (err) {
       Alert.alert(
-        'No se pudo guardar',
+        editingEvent ? 'No se pudo actualizar' : 'No se pudo guardar',
         err instanceof Error
           ? err.message
           : 'Revisa tu conexión e inténtalo nuevamente.'
@@ -406,7 +548,9 @@ export default function CalendarScreen() {
                 {loading || !!error
                   ? '— actividades registradas'
                   : `${totalEvents} ${
-                      totalEvents === 1 ? 'actividad registrada' : 'actividades registradas'
+                      totalEvents === 1
+                        ? 'actividad registrada'
+                        : 'actividades registradas'
                     }`}
               </Text>
             </View>
@@ -581,6 +725,18 @@ export default function CalendarScreen() {
                 <View style={styles.eventActions}>
                   <Pressable
                     style={({ pressed }) => [
+                      styles.editButton,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => openEditModal(event)}
+                  >
+                    <Text style={styles.editButtonText}>
+                      Editar actividad
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [
                       styles.completeButton,
                       pressed && styles.pressed,
                     ]}
@@ -629,7 +785,12 @@ export default function CalendarScreen() {
         visible={modalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={() => {
+          if (!saving) {
+            setModalVisible(false);
+            setEditingEvent(null);
+          }
+        }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -638,11 +799,13 @@ export default function CalendarScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <Text style={styles.modalTitle}>
-                Nueva actividad
+                {editingEvent ? 'Editar actividad' : 'Nueva actividad'}
               </Text>
 
               <Text style={styles.modalSubtitle}>
-                {selectedDay} de {monthName}
+                {editingEvent
+                  ? 'Modifica los datos de tu actividad.'
+                  : 'Completa los datos de tu actividad.'}
               </Text>
 
               <Text style={styles.inputLabel}>Título</Text>
@@ -698,6 +861,38 @@ export default function CalendarScreen() {
                   {formErrors.subject}
                 </Text>
               ) : null}
+
+              <Text style={styles.inputLabel}>Fecha</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  formErrors.date && styles.inputError,
+                ]}
+                placeholder="DD/MM/AAAA"
+                placeholderTextColor={colors.textSecondary}
+                value={newDate}
+                onChangeText={(value) => {
+                  setNewDate(value);
+
+                  if (formErrors.date) {
+                    setFormErrors((current) => ({
+                      ...current,
+                      date: undefined,
+                    }));
+                  }
+                }}
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+              />
+              {formErrors.date ? (
+                <Text style={styles.inputErrorText}>
+                  {formErrors.date}
+                </Text>
+              ) : (
+                <Text style={styles.helperText}>
+                  Formato: día/mes/año. Ejemplo: 13/12/2026.
+                </Text>
+              )}
 
               <Text style={styles.inputLabel}>Hora</Text>
               <TextInput
@@ -767,14 +962,18 @@ export default function CalendarScreen() {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.saveButtonText}>
-                    Guardar actividad
+                    {editingEvent ? 'Guardar cambios' : 'Guardar actividad'}
                   </Text>
                 )}
               </Pressable>
 
               <Pressable
                 style={styles.cancelButton}
-                onPress={() => setModalVisible(false)}
+                onPress={() => {
+                  setModalVisible(false);
+                  setEditingEvent(null);
+                  setFormErrors({});
+                }}
                 disabled={saving}
               >
                 <Text style={styles.cancelButtonText}>
@@ -1035,6 +1234,18 @@ const styles = StyleSheet.create({
   eventActions: {
     gap: 8,
   },
+  editButton: {
+    minHeight: 46,
+    borderRadius: 10,
+    backgroundColor: colors.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editButtonText: {
+    fontFamily: 'FredokaMedium',
+    fontSize: 14,
+    color: colors.primary,
+  },
   completeButton: {
     minHeight: 46,
     borderRadius: 10,
@@ -1127,6 +1338,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Fredoka',
     fontSize: 12,
     color: colors.overdueText,
+    marginTop: 5,
+  },
+  helperText: {
+    fontFamily: 'Fredoka',
+    fontSize: 12,
+    color: colors.textSecondary,
     marginTop: 5,
   },
   statusOptions: {
