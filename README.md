@@ -240,7 +240,7 @@ El detalle del proceso se encuentra en:
 ## 📑 11. Progreso
 
 - **Avance App Móvil 1:** 22 de noviembre (18:00 hrs) (TERMINADO).
-- **Avance App Móvil 2:** 9 de diciembre (11:30 hrs) (TERMINADO).
+- **Avance App Móvil 2:** 8 de diciembre (18:00 hrs) (TERMINADO).
 - **Proyecto App Móvil:** 15 de diciembre (10:30 hrs). 👈
 
 ## 📲 12. Instalación de la APK
